@@ -5,6 +5,8 @@ Models implied volatility across strikes and expiries, enabling
 interpolation and 3D visualization of the vol surface/smile.
 """
 
+import numpy as np
+
 
 class VolatilitySurface:
     """
@@ -12,8 +14,8 @@ class VolatilitySurface:
     strikes and expiries (time to maturity).
 
     The surface can be constructed from raw IV data (e.g., from NSE option
-    chain snapshots) and provides bilinear interpolation for arbitrary
-    (strike, expiry) queries.
+    chain snapshots) and interpolates linearly in IV across strikes and
+    linearly in total variance (sigma^2 * T) across expiries.
 
     Parameters:
         strikes (list[float]): Sorted list of strike prices
@@ -48,6 +50,8 @@ class VolatilitySurface:
             [iv_matrix[r][c] for c in strike_indices]
             for r in expiry_indices
         ]
+        if not any(v == v for row in self.iv_matrix for v in row):
+            raise ValueError("iv_matrix contains no valid (non-NaN) values.")
 
     @classmethod
     def from_chain_data(cls, chain_data: list) -> "VolatilitySurface":
@@ -85,54 +89,60 @@ class VolatilitySurface:
 
         return cls(strikes, expiries, iv_matrix)
 
+    def _slice_iv(self, ei: int, strike: float):
+        """IV of expiry slice ei at strike: linear in vol across the slice's
+        valid (non-NaN) strikes, flat beyond them. None if no valid points."""
+        pts = [(k, v) for k, v in zip(self.strikes, self.iv_matrix[ei]) if v == v]
+        if not pts:
+            return None
+        ks, vs = zip(*pts)
+        return float(np.interp(strike, ks, vs))
+
     def get_iv(self, strike: float, expiry: float) -> float:
         """
         Get interpolated implied volatility for a given strike and expiry.
-        Uses bilinear interpolation on the IV grid.
+
+        Strike axis: linear in IV within each expiry slice, flat beyond the
+        slice's first/last valid strike. Time axis: linear in total implied
+        variance w = sigma^2 * T, sigma(T) = sqrt(w(T) / T). Outside the first
+        / last expiry the vol is held flat (nearest expiry's vol).
+        Missing (NaN) points are skipped per slice; slices with no valid points
+        are ignored.
 
         Parameters:
             strike (float): Strike price to query
-            expiry (float): Time to expiry in years
+            expiry (float): Time to expiry in years (must be > 0)
 
         Returns:
             float: Interpolated implied volatility
+
+        Raises:
+            ValueError: if expiry <= 0 or the surface has no valid IVs.
         """
-        # Find bounding indices for strike
-        si = self._find_bracket(self.strikes, strike)
-        # Find bounding indices for expiry
-        ei = self._find_bracket(self.expiries, expiry)
+        if not expiry > 0:
+            raise ValueError(f"expiry must be positive, got {expiry}.")
 
-        # Bilinear interpolation
-        s0, s1 = self.strikes[si], self.strikes[min(si + 1, len(self.strikes) - 1)]
-        e0, e1 = self.expiries[ei], self.expiries[min(ei + 1, len(self.expiries) - 1)]
+        slices = []
+        for ei, t in enumerate(self.expiries):
+            iv = self._slice_iv(ei, strike)
+            if iv is not None:
+                slices.append((t, iv))
+        if not slices:
+            raise ValueError("surface contains no valid implied volatilities.")
 
-        # Get the 4 corner IVs
-        iv00 = self.iv_matrix[ei][si]
-        iv01 = self.iv_matrix[ei][min(si + 1, len(self.strikes) - 1)]
-        iv10 = self.iv_matrix[min(ei + 1, len(self.expiries) - 1)][si]
-        iv11 = self.iv_matrix[min(ei + 1, len(self.expiries) - 1)][
-            min(si + 1, len(self.strikes) - 1)
-        ]
+        if expiry <= slices[0][0]:
+            return slices[0][1]
+        if expiry >= slices[-1][0]:
+            return slices[-1][1]
 
-        # Handle edge cases (exact match or boundary)
-        if s0 == s1:
-            t_s = 0.0
-        else:
-            t_s = (strike - s0) / (s1 - s0)
-
-        if e0 == e1:
-            t_e = 0.0
-        else:
-            t_e = (expiry - e0) / (e1 - e0)
-
-        # Clamp to [0, 1]
-        t_s = max(0.0, min(1.0, t_s))
-        t_e = max(0.0, min(1.0, t_e))
-
-        # Bilinear
-        iv_top = iv00 * (1 - t_s) + iv01 * t_s
-        iv_bot = iv10 * (1 - t_s) + iv11 * t_s
-        return iv_top * (1 - t_e) + iv_bot * t_e
+        for (t0, v0), (t1, v1) in zip(slices, slices[1:]):
+            if t0 <= expiry <= t1:
+                if t1 == t0:
+                    return v0
+                w0, w1 = v0 * v0 * t0, v1 * v1 * t1
+                w = w0 + (w1 - w0) * (expiry - t0) / (t1 - t0)
+                return float(np.sqrt(max(w, 0.0) / expiry))
+        return slices[-1][1]  # unreachable
 
     def smile(self, expiry_index: int = 0) -> tuple:
         """

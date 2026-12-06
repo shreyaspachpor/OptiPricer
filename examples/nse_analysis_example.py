@@ -97,7 +97,9 @@ def main():
             q=q
         )
         
-        # Contract information using NSE lot size
+        # Contract information using the NSE lot size.
+        # NSE revises lot sizes periodically: check the current lot size for
+        # your underlying on NSE's website and set it here (50 is illustrative only).
         lot_size = 50
         ic_value = ic.total_value()
         net_credit = -ic_value  # Net credit strategy

@@ -1,7 +1,7 @@
 # OptiPricer
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![CI/CD](https://github.com/shreyaspachpor/OptiPricer/actions/workflows/ci.yml/badge.svg)](https://github.com/shreyaspachpor/OptiPricer/actions)
 
 A high-performance options pricing, Greeks sensitivity, and strategy analysis library. OptiPricer combines the sheer speed of a C++ core with a clean, pythonic wrapper to deliver quick calculations and interactive visualizations. It is optimized for European-style stock and index options (such as those traded on the National Stock Exchange of India, NSE).
@@ -13,7 +13,7 @@ A high-performance options pricing, Greeks sensitivity, and strategy analysis li
 - **High-Performance C++ Core**: Heavy math and iterative solvers are compiled to native code, wrapped via `pybind11` for maximal performance.
 - **Pythonic Facade API**: Simple, clean one-liners for pricing, Greeks, and implied volatilities.
 - **Continuous Dividend Yield Support** ($q$): Integrated across all model layers (crucial for pricing index options like NIFTY).
-- **Implied Volatility (IV) Solver**: Fast, robust hybrid Newton-Raphson & Bisection root finder.
+- **Implied Volatility (IV) Solver**: Fast, robust safeguarded Newton-Raphson with bisection bracketing on [1e-6, 50]; raises `ValueError` for prices outside no-arbitrage bounds and `RuntimeError` if it fails to converge.
 - **First & Second-Order Greeks**: Full suite including Delta, Gamma, Vega, Theta, Rho, **Vanna**, **Volga**, and **Charm**.
 - **Advanced Options Strategies**: Model complex portfolios like Straddles, Strangles, Bull/Bear Spreads, and Iron Condors with full portfolio-level Greeks.
 - **Option Chain Builder**: Generate broker-terminal-style option chains with prices, Greeks, and IVs across strikes.
@@ -25,7 +25,7 @@ A high-performance options pricing, Greeks sensitivity, and strategy analysis li
 ## Installation
 
 ### Prerequisites
-- Python 3.9 or higher
+- Python 3.10 or higher
 - A C++ compiler (automatically configured by pip during build)
 
 ### Standard Install
@@ -174,7 +174,8 @@ chain_data = [
 ]
 surface = VolatilitySurface.from_chain_data(chain_data)
 
-# Interpolate IV at any (strike, expiry) point
+# Interpolate IV at any (strike, expiry) point: linear in IV across strikes,
+# linear in total variance (sigma^2*T) across expiries; NaN holes are skipped
 iv = surface.get_iv(strike=21450, expiry=15/365)
 print(f"Interpolated IV: {iv * 100:.2f}%")
 

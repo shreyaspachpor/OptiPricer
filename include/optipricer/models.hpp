@@ -1,6 +1,7 @@
 #ifndef OPTIPRICER_MODELS_HPP
 #define OPTIPRICER_MODELS_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -174,8 +175,16 @@ namespace optipricer
 
         /**
          * @brief Calculates the implied volatility for an option.
-         * 
-         * Uses a hybrid Newton-Raphson and Bisection solver.
+         *
+         * Safeguarded Newton-Raphson (vega derivative) inside a bisection bracket
+         * [1e-6, 50.0]. The bracket is always maintained, so convergence is
+         * guaranteed for any price strictly between the model prices at the
+         * bracket ends. Converges on the volatility step / bracket width
+         * (|d sigma| < min(tol, 1e-10)), not on absolute price error.
+         *
+         * Throws std::invalid_argument for bad inputs, prices outside the
+         * no-arbitrage bounds, or prices at the lower/upper bound (no unique
+         * IV); std::runtime_error if max_iter is exhausted.
          */
         inline double calculate_implied_volatility(
             double market_price,
@@ -188,31 +197,44 @@ namespace optipricer
             double tol = 1e-6,
             int max_iter = 100)
         {
-            if (market_price <= 0.0)
+            if (!std::isfinite(market_price) || market_price <= 0.0)
             {
-                throw std::invalid_argument("Market price must be positive, got: " + std::to_string(market_price));
+                throw std::invalid_argument("Market price must be positive and finite, got: " + std::to_string(market_price) +
+                                            " (a price of zero sits at the no-arbitrage lower bound and has no unique implied volatility)");
             }
-            if (strike_price <= 0.0)
+            if (!std::isfinite(strike_price) || strike_price <= 0.0)
             {
-                throw std::invalid_argument("Strike price must be positive, got: " + std::to_string(strike_price));
+                throw std::invalid_argument("Strike price must be positive and finite, got: " + std::to_string(strike_price));
             }
-            if (time_to_maturity <= 0.0)
+            if (!std::isfinite(time_to_maturity) || time_to_maturity <= 0.0)
             {
-                throw std::invalid_argument("Time to maturity must be positive, got: " + std::to_string(time_to_maturity));
+                throw std::invalid_argument("Time to maturity must be positive and finite, got: " + std::to_string(time_to_maturity));
             }
-            if (underlying_price <= 0.0)
+            if (!std::isfinite(underlying_price) || underlying_price <= 0.0)
             {
-                throw std::invalid_argument("Underlying price must be positive, got: " + std::to_string(underlying_price));
+                throw std::invalid_argument("Underlying price must be positive and finite, got: " + std::to_string(underlying_price));
             }
-            if (dividend_yield < 0.0)
+            if (!std::isfinite(dividend_yield) || dividend_yield < 0.0)
             {
-                throw std::invalid_argument("Dividend yield must be non-negative, got: " + std::to_string(dividend_yield));
+                throw std::invalid_argument("Dividend yield must be non-negative and finite, got: " + std::to_string(dividend_yield));
+            }
+            if (!std::isfinite(risk_free_rate))
+            {
+                throw std::invalid_argument("Risk-free rate must be finite, got: " + std::to_string(risk_free_rate));
+            }
+            if (!std::isfinite(tol) || tol <= 0.0)
+            {
+                throw std::invalid_argument("Tolerance must be positive and finite, got: " + std::to_string(tol));
+            }
+            if (max_iter <= 0)
+            {
+                throw std::invalid_argument("max_iter must be positive, got: " + std::to_string(max_iter));
             }
 
-            double discount_factor = std::exp(-risk_free_rate * time_to_maturity);
-            double div_discount = std::exp(-dividend_yield * time_to_maturity);
+            const double discount_factor = std::exp(-risk_free_rate * time_to_maturity);
+            const double div_discount = std::exp(-dividend_yield * time_to_maturity);
 
-            // Theoretical bounds
+            // No-arbitrage bounds
             double min_price = 0.0;
             double max_price = 0.0;
             if (is_call)
@@ -226,91 +248,87 @@ namespace optipricer
                 max_price = strike_price * discount_factor;
             }
 
-            if (market_price < min_price || market_price > max_price)
+            // Small slack so prices computed by the model itself (rounding) are not rejected
+            const double slack = 1e-12 * std::max(1.0, max_price);
+            if (market_price < min_price - slack || market_price > max_price + slack)
             {
-                throw std::invalid_argument("Market price " + std::to_string(market_price) + 
-                                            " is outside theoretical Black-Scholes bounds [" + 
+                throw std::invalid_argument("Market price " + std::to_string(market_price) +
+                                            " is outside theoretical Black-Scholes bounds [" +
                                             std::to_string(min_price) + ", " + std::to_string(max_price) + "]");
             }
 
-            // Bracket the root
-            double low = 1e-10;
-            double high = 10.0;
-            
-            // Check if price at high bracket is too small (volatility extremely high, expanding search)
+            auto price_at = [&](double sig, double &vega)
             {
-                BlackScholesModel test_high(strike_price, high, risk_free_rate, time_to_maturity, underlying_price, dividend_yield);
-                double price_high = is_call ? test_high.call_price() : test_high.put_price();
-                while (price_high < market_price && high < 50.0)
-                {
-                    high += 5.0;
-                    BlackScholesModel test_high_new(strike_price, high, risk_free_rate, time_to_maturity, underlying_price, dividend_yield);
-                    price_high = is_call ? test_high_new.call_price() : test_high_new.put_price();
-                }
-                if (price_high < market_price)
-                {
-                    throw std::invalid_argument("Market price is too high for maximum supported volatility.");
-                }
+                BlackScholesModel m(strike_price, sig, risk_free_rate, time_to_maturity, underlying_price, dividend_yield);
+                vega = underlying_price * div_discount * utils::norm_pdf(m.d1()) * std::sqrt(time_to_maturity);
+                return is_call ? m.call_price() : m.put_price();
+            };
+
+            double lo = 1e-6;
+            double hi = 50.0; // matches BlackScholesModel's maximum volatility
+            double vega = 0.0;
+
+            if (price_at(lo, vega) - market_price >= 0.0)
+            {
+                throw std::invalid_argument("Market price " + std::to_string(market_price) +
+                                            " is at or below the model price for the minimum volatility (essentially the intrinsic/lower bound " +
+                                            std::to_string(min_price) + "); implied volatility is not uniquely defined");
+            }
+            if (price_at(hi, vega) - market_price <= 0.0)
+            {
+                throw std::invalid_argument("Market price " + std::to_string(market_price) +
+                                            " is at or above the model price for the maximum supported volatility (50.0, upper bound " +
+                                            std::to_string(max_price) + "); implied volatility is not uniquely defined");
             }
 
-            // Newton-Raphson Solver with Bisection Fallback
-            double sigma = 0.5; // Initial guess
+            const double sigma_tol = std::max(std::min(tol, 1e-10), 1e-14);
+
+            // Safeguarded Newton (rtsafe): f(lo) < 0 < f(hi) with f = model - market
+            double sigma = 0.5;
+            double dxold = hi - lo;
+            double dx = dxold;
             for (int i = 0; i < max_iter; ++i)
             {
-                BlackScholesModel model(strike_price, sigma, risk_free_rate, time_to_maturity, underlying_price, dividend_yield);
-                double price = is_call ? model.call_price() : model.put_price();
-                double diff = price - market_price;
-
-                if (std::abs(diff) < tol)
+                double f = price_at(sigma, vega) - market_price;
+                if (f == 0.0)
                 {
                     return sigma;
                 }
-
-                // Compute exact analytical vega to use as derivative
-                double d1_val = model.d1();
-                double vega_derivative = underlying_price * div_discount * utils::norm_pdf(d1_val) * std::sqrt(time_to_maturity);
-
-                double sigma_new = -1.0;
-                if (vega_derivative > 1e-8)
+                if (f < 0.0)
                 {
-                    sigma_new = sigma - diff / vega_derivative;
-                }
-
-                // If Newton step went out of bounds or vega is too small, use bisection
-                if (sigma_new <= low || sigma_new >= high)
-                {
-                    if (diff > 0.0)
-                    {
-                        high = sigma;
-                    }
-                    else
-                    {
-                        low = sigma;
-                    }
-                    sigma = 0.5 * (low + high);
+                    lo = sigma;
                 }
                 else
                 {
-                    // Update brackets and apply Newton-Raphson update
-                    if (diff > 0.0)
-                    {
-                        high = sigma;
-                    }
-                    else
-                    {
-                        low = sigma;
-                    }
-                    sigma = sigma_new;
+                    hi = sigma;
+                }
+                if (hi - lo < sigma_tol)
+                {
+                    return 0.5 * (lo + hi);
                 }
 
-                // Check bracket size for convergence
-                if (std::abs(high - low) < tol)
+                double newton = (vega > 0.0) ? sigma - f / vega : -1.0;
+                if (vega > 0.0 && newton > lo && newton < hi && std::abs(2.0 * f) <= std::abs(dxold * vega))
                 {
-                    return 0.5 * (low + high);
+                    dxold = dx;
+                    dx = f / vega;
+                    sigma = newton;
+                    if (std::abs(dx) < sigma_tol)
+                    {
+                        return sigma;
+                    }
+                }
+                else
+                {
+                    dxold = dx;
+                    dx = 0.5 * (hi - lo);
+                    sigma = lo + dx;
                 }
             }
 
-            return sigma;
+            throw std::runtime_error("Implied volatility solver did not converge within " + std::to_string(max_iter) +
+                                     " iterations (last estimate " + std::to_string(sigma) + ", bracket [" +
+                                     std::to_string(lo) + ", " + std::to_string(hi) + "])");
         }
     }
 }

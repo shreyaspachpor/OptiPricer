@@ -135,11 +135,16 @@ def implied_vol(
         T (float): Time to maturity in years
         q (float): Annualized continuous dividend yield (default 0.0)
         option (str): Option type, either 'call' or 'put' (default 'call')
-        tol (float): Convergence tolerance for solver (default 1e-6)
+        tol (float): Volatility tolerance (default 1e-6; the solver tightens it to at most 1e-10)
         max_iter (int): Maximum number of iterations for solver (default 100)
 
     Returns:
         float: Solved implied volatility (e.g. 0.25 for 25%)
+
+    Raises:
+        ValueError: invalid inputs (non-finite rate, etc.), or a price outside
+            the no-arbitrage bounds / at the bound (no unique implied vol).
+        RuntimeError: the solver did not converge within max_iter iterations.
     """
     opt = option.lower().strip()
     if opt not in ("call", "put"):
