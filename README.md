@@ -133,6 +133,17 @@ print(f"Portfolio Theta: {ic.total_theta():.4f}")
 print(f"Portfolio Rho:   {ic.total_rho():.4f}")
 ```
 
+Exact expiry analytics (breakevens, max profit/loss) are computed from the strikes, not a sampling grid:
+
+```python
+from optipricer.strategies import payoff_analytics
+
+info = payoff_analytics(ic)   # also available as ic.analytics()
+print(info["breakevens"])     # [21148.44..., 21851.55...]
+print(info["max_profit"], info["max_loss"])   # 151.55..., -48.44...  (math.inf if unbounded)
+print(info["net_premium"])    # total_value(): positive = debit, negative = credit
+```
+
 ---
 
 ### 4. Option Chain Builder
@@ -213,10 +224,14 @@ Generate professional charts of option payoffs, Greek curves, and volatility sur
 import optipricer.viz
 import matplotlib.pyplot as plt
 
-# 1. Plot strategy expiration payoff profile (gross payoff and net P&L zones)
-optipricer.viz.plot_payoff(ic)
-plt.savefig("nifty_iron_condor_payoff.png")
-plt.close()
+# 1. Strategy P&L chart: expiry profile with profit/loss zones, breakevens, max
+#    profit/loss, spot, strikes along the top, plus Black-Scholes "Today (T+0)"
+#    and any `days_forward` curves. The x-range auto-fits the strikes and spot.
+fig = optipricer.viz.plot_payoff(ic, days_forward=[15])
+fig.savefig("nifty_iron_condor_payoff.png", dpi=150)
+plt.close(fig)
+# Options: underlying_range=..., title=..., show_today=False, show_gross=True,
+#          show_breakevens=False, show_spot=False, show_annotations=False, range_sigmas=2.0
 
 # 2. Plot Greek sensitivity (e.g. Call Delta vs. Underlying Asset Price)
 optipricer.viz.plot_greek_sensitivity(

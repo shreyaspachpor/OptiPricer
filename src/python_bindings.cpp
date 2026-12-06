@@ -197,6 +197,14 @@ PYBIND11_MODULE(_core, m)
                "Get strategy name")
           .def("get_dividend_yield", &optipricer::strategies::OptionsStrategy::get_dividend_yield,
                "Get dividend yield")
+          .def("get_underlying_price", &optipricer::strategies::OptionsStrategy::get_underlying_price,
+               "Get underlying price (spot)")
+          .def("get_volatility", &optipricer::strategies::OptionsStrategy::get_volatility,
+               "Get volatility")
+          .def("get_risk_free_rate", &optipricer::strategies::OptionsStrategy::get_risk_free_rate,
+               "Get risk-free rate")
+          .def("get_time_to_maturity", &optipricer::strategies::OptionsStrategy::get_time_to_maturity,
+               "Get time to maturity in years")
           .def("__repr__", [](const optipricer::strategies::OptionsStrategy &s) {
                std::string pos_str = "[";
                const auto& positions = s.get_positions();

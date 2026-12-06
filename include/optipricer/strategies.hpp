@@ -227,6 +227,10 @@ public:
     const std::vector<Position>& get_positions() const { return positions; }
     const std::string& get_name() const { return strategy_name; }
     double get_dividend_yield() const { return dividend_yield; }
+    double get_underlying_price() const { return underlying_price; }
+    double get_volatility() const { return volatility; }
+    double get_risk_free_rate() const { return risk_free_rate; }
+    double get_time_to_maturity() const { return time_to_maturity; }
 };
 
 // --- Atomic Option Classes ---

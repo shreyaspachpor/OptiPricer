@@ -1,3 +1,5 @@
+import math
+
 from ._core.strategies import (
     OptionType,
     PositionType,
@@ -109,6 +111,90 @@ class IronCondor(OptionsStrategy):
             OptionType.CALL, PositionType.LONG, quantity, call_strike_long
         )
 
+def payoff_analytics(strategy) -> dict:
+    """
+    Exact expiry payoff analytics of an options strategy.
+
+    The expiry P&L, ``payoff_at_expiration(S_T) - total_value()``, is piecewise
+    linear in S_T with kinks only at the strikes, so everything is computed
+    from the kink values (S_T = 0 and each strike) and the slope beyond the
+    highest strike -- no sampling grid. The price cannot go below 0, so the
+    downside is always bounded.
+
+    Sign convention: ``net_premium`` is ``total_value()``; positive means a net
+    debit paid, negative a net credit received. P&L is quoted relative to it.
+
+    Returns a dict with keys:
+        net_premium (float), breakevens (sorted list of floats, S_T > 0),
+        max_profit (float; math.inf if unbounded), max_loss (float, <= 0 for a
+        loss; -math.inf if unbounded) and spot (float).
+    """
+    positions = list(strategy.get_positions())
+    if not positions:
+        raise ValueError("Strategy has no positions to analyse.")
+
+    premium = strategy.total_value()
+    strikes = sorted({p.strike for p in positions})
+    xs = [0.0] + strikes
+
+    def pnl(s):
+        return strategy.payoff_at_expiration(s) - premium
+
+    ys = [pnl(x) for x in xs]
+
+    # Slope of the payoff beyond the highest strike: net long calls.
+    slope = 0.0
+    for p in positions:
+        if p.option_type == OptionType.CALL:
+            sign = 1.0 if p.position_type == PositionType.LONG else -1.0
+            slope += sign * p.quantity
+    scale = max(1.0, max(abs(y) for y in ys), abs(premium))
+    eps = 1e-9 * scale
+    unbounded_up = slope > 1e-12
+    unbounded_down = slope < -1e-12
+
+    max_profit = math.inf if unbounded_up else max(ys)
+    max_loss = -math.inf if unbounded_down else min(ys)
+
+    roots = []
+    for i in range(len(xs) - 1):
+        x0, x1, y0, y1 = xs[i], xs[i + 1], ys[i], ys[i + 1]
+        if abs(y0) <= eps and abs(y1) <= eps:
+            continue  # flat at zero: not a crossing
+        if abs(y1) <= eps:
+            continue  # reported as the kink root of the next segment/ray
+        if abs(y0) <= eps:
+            if x0 > 0:
+                roots.append(x0)
+            continue
+        if y0 * y1 < 0:
+            roots.append(x0 + (x1 - x0) * (-y0) / (y1 - y0))
+    last_x, last_y = xs[-1], ys[-1]
+    if abs(last_y) <= eps:
+        if abs(slope) > 1e-12 or abs(ys[-2]) > eps:
+            roots.append(last_x)
+    elif slope != 0.0:
+        r = last_x - last_y / slope
+        if r > last_x:
+            roots.append(r)
+
+    breakevens = []
+    for r in sorted(roots):
+        if not breakevens or abs(r - breakevens[-1]) > 1e-9 * max(1.0, abs(r)):
+            breakevens.append(float(r))
+
+    return {
+        "net_premium": float(premium),
+        "breakevens": breakevens,
+        "max_profit": float(max_profit),
+        "max_loss": float(max_loss),
+        "spot": float(strategy.get_underlying_price()),
+    }
+
+
+# Available on every strategy, C++ or Python subclass: strategy.analytics()
+OptionsStrategy.analytics = payoff_analytics
+
 
 __all__ = [
     "OptionType",
@@ -126,4 +212,5 @@ __all__ = [
     "BullCallSpread",
     "BearPutSpread",
     "IronCondor",
+    "payoff_analytics",
 ]
