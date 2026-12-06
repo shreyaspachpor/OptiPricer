@@ -32,3 +32,11 @@ Thumbs.db
 
 # Jupyter
 .ipynb_checkpoints/
+# Tooling / local
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+wheelhouse/
+.agents/
+graphify-out/

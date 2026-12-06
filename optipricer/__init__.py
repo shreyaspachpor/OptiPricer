@@ -3,22 +3,40 @@ OptiPricer: A high-performance options pricing and analysis library.
 Optimized for European-style stock and index options.
 """
 
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
+
+try:
+    __version__ = _pkg_version("optipricer")
+except PackageNotFoundError:  # running from a source checkout without install
+    __version__ = "0+unknown"
+
 from . import models
 from . import strategies
 from . import nse
+
 
 # Lazy import for viz — only loaded when explicitly accessed.
 # This avoids polluting the namespace when matplotlib is not installed.
 def __getattr__(name):
     if name == "viz":
         import importlib
+
         _viz = importlib.import_module(".viz", __name__)
         globals()["viz"] = _viz
         return _viz
     raise AttributeError(f"module 'optipricer' has no attribute {name!r}")
 
+
 # High-level Facade API
-def price(S: float, K: float, r: float, T: float, vol: float, q: float = 0.0, option: str = 'call') -> float:
+def price(
+    S: float,
+    K: float,
+    r: float,
+    T: float,
+    vol: float,
+    q: float = 0.0,
+    option: str = "call",
+) -> float:
     """
     Calculate the Black-Scholes-Merton option price.
 
@@ -35,11 +53,19 @@ def price(S: float, K: float, r: float, T: float, vol: float, q: float = 0.0, op
         float: Calculated option price
     """
     opt = option.lower().strip()
-    if opt not in ('call', 'put'):
+    if opt not in ("call", "put"):
         raise ValueError(f"Invalid option type: '{option}'. Must be 'call' or 'put'.")
-    
-    model = models.BlackScholesModel(strike_price=K, volatility=vol, risk_free_rate=r, time_to_maturity=T, underlying_price=S, dividend_yield=q)
-    return model.call_price() if opt == 'call' else model.put_price()
+
+    model = models.BlackScholesModel(
+        strike_price=K,
+        volatility=vol,
+        risk_free_rate=r,
+        time_to_maturity=T,
+        underlying_price=S,
+        dividend_yield=q,
+    )
+    return model.call_price() if opt == "call" else model.put_price()
+
 
 def greeks(S: float, K: float, r: float, T: float, vol: float, q: float = 0.0) -> dict:
     """
@@ -60,26 +86,44 @@ def greeks(S: float, K: float, r: float, T: float, vol: float, q: float = 0.0) -
               First-order: 'call_delta', 'put_delta', 'gamma', 'vega', 'call_theta', 'put_theta', 'call_rho', 'put_rho'
               Second-order: 'vanna', 'volga', 'call_charm', 'put_charm'
     """
-    model = models.BlackScholesModel(strike_price=K, volatility=vol, risk_free_rate=r, time_to_maturity=T, underlying_price=S, dividend_yield=q)
+    model = models.BlackScholesModel(
+        strike_price=K,
+        volatility=vol,
+        risk_free_rate=r,
+        time_to_maturity=T,
+        underlying_price=S,
+        dividend_yield=q,
+    )
     calc = models.GreeksCalculator(model)
     return {
         # First-order Greeks
-        'call_delta': calc.call_delta(),
-        'put_delta': calc.put_delta(),
-        'gamma': calc.gamma(),
-        'vega': calc.vega(),
-        'call_theta': calc.call_theta(),
-        'put_theta': calc.put_theta(),
-        'call_rho': calc.call_rho(),
-        'put_rho': calc.put_rho(),
+        "call_delta": calc.call_delta(),
+        "put_delta": calc.put_delta(),
+        "gamma": calc.gamma(),
+        "vega": calc.vega(),
+        "call_theta": calc.call_theta(),
+        "put_theta": calc.put_theta(),
+        "call_rho": calc.call_rho(),
+        "put_rho": calc.put_rho(),
         # Second-order Greeks
-        'vanna': calc.vanna(),
-        'volga': calc.volga(),
-        'call_charm': calc.call_charm(),
-        'put_charm': calc.put_charm(),
+        "vanna": calc.vanna(),
+        "volga": calc.volga(),
+        "call_charm": calc.call_charm(),
+        "put_charm": calc.put_charm(),
     }
 
-def implied_vol(market_price: float, S: float, K: float, r: float, T: float, q: float = 0.0, option: str = 'call', tol: float = 1e-6, max_iter: int = 100) -> float:
+
+def implied_vol(
+    market_price: float,
+    S: float,
+    K: float,
+    r: float,
+    T: float,
+    q: float = 0.0,
+    option: str = "call",
+    tol: float = 1e-6,
+    max_iter: int = 100,
+) -> float:
     """
     Calculate the implied volatility of an option given its market price.
 
@@ -98,10 +142,21 @@ def implied_vol(market_price: float, S: float, K: float, r: float, T: float, q: 
         float: Solved implied volatility (e.g. 0.25 for 25%)
     """
     opt = option.lower().strip()
-    if opt not in ('call', 'put'):
+    if opt not in ("call", "put"):
         raise ValueError(f"Invalid option type: '{option}'. Must be 'call' or 'put'.")
-    
-    is_call = (opt == 'call')
-    return models.calculate_implied_volatility(market_price, strike_price=K, risk_free_rate=r, time_to_maturity=T, underlying_price=S, dividend_yield=q, is_call=is_call, tol=tol, max_iter=max_iter)
 
-__all__ = ['price', 'greeks', 'implied_vol', 'models', 'strategies', 'nse', 'viz']
+    is_call = opt == "call"
+    return models.calculate_implied_volatility(
+        market_price,
+        strike_price=K,
+        risk_free_rate=r,
+        time_to_maturity=T,
+        underlying_price=S,
+        dividend_yield=q,
+        is_call=is_call,
+        tol=tol,
+        max_iter=max_iter,
+    )
+
+
+__all__ = ["__version__", "price", "greeks", "implied_vol", "models", "strategies", "nse", "viz"]

@@ -10,7 +10,6 @@ def norm_pdf(x: float) -> float:
     """Standard normal probability density function."""
     ...
 
-
 class models:
     class BlackScholesModel:
         def __init__(
@@ -35,8 +34,7 @@ class models:
         def __repr__(self) -> str: ...
 
     class GreeksCalculator:
-        def __init__(self, model: 'models.BlackScholesModel') -> None: ...
-        def get_model(self) -> 'models.BlackScholesModel': ...
+        def __init__(self, model: "models.BlackScholesModel") -> None: ...
         # First-order Greeks
         def call_delta(self) -> float: ...
         def put_delta(self) -> float: ...
@@ -66,25 +64,24 @@ class models:
         max_iter: int = 100,
     ) -> float: ...
 
-
 class strategies:
     class OptionType:
-        CALL: 'strategies.OptionType'
-        PUT: 'strategies.OptionType'
+        CALL: "strategies.OptionType"
+        PUT: "strategies.OptionType"
 
     class PositionType:
-        LONG: 'strategies.PositionType'
-        SHORT: 'strategies.PositionType'
+        LONG: "strategies.PositionType"
+        SHORT: "strategies.PositionType"
 
     class Position:
-        option_type: 'strategies.OptionType'
-        position_type: 'strategies.PositionType'
+        option_type: "strategies.OptionType"
+        position_type: "strategies.PositionType"
         quantity: float
         strike: float
         def __init__(
             self,
-            option_type: 'strategies.OptionType',
-            position_type: 'strategies.PositionType',
+            option_type: "strategies.OptionType",
+            position_type: "strategies.PositionType",
             quantity: float,
             strike: float,
         ) -> None: ...
@@ -102,8 +99,8 @@ class strategies:
         ) -> None: ...
         def add_position(
             self,
-            option_type: 'strategies.OptionType',
-            position_type: 'strategies.PositionType',
+            option_type: "strategies.OptionType",
+            position_type: "strategies.PositionType",
             quantity: float,
             strike: float,
         ) -> None: ...
@@ -117,31 +114,105 @@ class strategies:
         def total_volga(self) -> float: ...
         def total_charm(self) -> float: ...
         def payoff_at_expiration(self, underlying_price: float) -> float: ...
-        def get_positions(self) -> List['strategies.Position']: ...
+        def get_positions(self) -> List["strategies.Position"]: ...
         def get_name(self) -> str: ...
         def get_dividend_yield(self) -> float: ...
         def __repr__(self) -> str: ...
 
     class LongCall(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...
 
     class ShortCall(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...
 
     class LongPut(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...
 
     class ShortPut(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...
 
     class LongStraddle(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...
 
     class ShortStraddle(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...
 
     class LongStrangle(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, put_strike: float, call_strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            put_strike: float,
+            call_strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...
 
     class ShortStrangle(OptionsStrategy):
-        def __init__(self, underlying_price: float, volatility: float, risk_free_rate: float, time_to_maturity: float, put_strike: float, call_strike: float, quantity: float = 1.0, dividend_yield: float = 0.0) -> None: ...
+        def __init__(
+            self,
+            underlying_price: float,
+            volatility: float,
+            risk_free_rate: float,
+            time_to_maturity: float,
+            put_strike: float,
+            call_strike: float,
+            quantity: float = 1.0,
+            dividend_yield: float = 0.0,
+        ) -> None: ...

@@ -14,6 +14,7 @@ def round_to_tick(price: float, tick: float = 0.05) -> float:
         raise ValueError("Tick size must be strictly positive.")
     return round(price / tick) * tick
 
+
 def contract_value(strategy, lot_size: int = 50) -> float:
     """
     Calculates the total monetary value of an options strategy based on the contract lot size.
@@ -30,4 +31,5 @@ def contract_value(strategy, lot_size: int = 50) -> float:
         raise ValueError("Lot size must be strictly positive.")
     return strategy.total_value() * lot_size
 
-__all__ = ['round_to_tick', 'contract_value']
+
+__all__ = ["round_to_tick", "contract_value"]

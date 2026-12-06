@@ -20,7 +20,8 @@ namespace optipricer
          */
         inline double norm_cdf(double x)
         {
-            return 0.5 * (1.0 + std::erf(x / std::sqrt(2.0)));
+            // erfc avoids catastrophic cancellation in the left tail (1 + erf(-z) -> 0)
+            return 0.5 * std::erfc(-x / std::sqrt(2.0));
         }
 
         /**

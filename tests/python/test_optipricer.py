@@ -27,7 +27,7 @@ def test_black_scholes_validation():
     with pytest.raises(ValueError, match="Volatility must be non-negative"):
         optipricer.models.BlackScholesModel(100.0, -0.1, 0.05, 1.0, 100.0)
     with pytest.raises(ValueError, match="Volatility seems unreasonably high"):
-        optipricer.models.BlackScholesModel(100.0, 11.0, 0.05, 1.0, 100.0)
+        optipricer.models.BlackScholesModel(100.0, 51.0, 0.05, 1.0, 100.0)
 
     # Test invalid time to maturity
     with pytest.raises(ValueError, match="Time to maturity must be positive"):
@@ -189,7 +189,7 @@ def test_strategies_validation():
         optipricer.strategies.LongCall(underlying_price=100.0, volatility=-0.1, risk_free_rate=0.05, time_to_maturity=1.0, strike=100.0)
 
     with pytest.raises(ValueError, match="Volatility seems unreasonably high"):
-        optipricer.strategies.LongCall(underlying_price=100.0, volatility=11.0, risk_free_rate=0.05, time_to_maturity=1.0, strike=100.0)
+        optipricer.strategies.LongCall(underlying_price=100.0, volatility=51.0, risk_free_rate=0.05, time_to_maturity=1.0, strike=100.0)
 
     with pytest.raises(ValueError, match="Time to maturity must be positive"):
         optipricer.strategies.LongCall(underlying_price=100.0, volatility=0.2, risk_free_rate=0.05, time_to_maturity=0.0, strike=100.0)
@@ -673,3 +673,51 @@ def test_surface_plot_smoke():
         assert fig2 is not None
     except ImportError:
         pytest.skip("matplotlib not installed")
+
+def test_volatility_surface_unsorted_inputs():
+    """Test that VolatilitySurface correctly re-sorts strikes, expiries, and the iv_matrix."""
+    from optipricer.surface import VolatilitySurface
+
+    strikes = [110.0, 100.0, 105.0]
+    expiries = [30/365.0, 7/365.0]
+    
+    # Expiry 30/365: [110->0.20, 100->0.15, 105->0.18]
+    # Expiry  7/365: [110->0.30, 100->0.25, 105->0.28]
+    iv_matrix = [
+        [0.20, 0.15, 0.18],
+        [0.30, 0.25, 0.28]
+    ]
+
+    surf = VolatilitySurface(strikes, expiries, iv_matrix)
+
+    # Internal state should be sorted
+    assert surf.strikes == [100.0, 105.0, 110.0]
+    assert surf.expiries == [7/365.0, 30/365.0]
+
+    # Re-sorted matrix should match sorted strikes and expiries
+    # Expiry 7/365 (index 0) should have [100->0.25, 105->0.28, 110->0.30]
+    assert surf.iv_matrix[0] == [0.25, 0.28, 0.30]
+    
+    # Expiry 30/365 (index 1) should have [100->0.15, 105->0.18, 110->0.20]
+    assert surf.iv_matrix[1] == [0.15, 0.18, 0.20]
+
+    # get_iv should query the correct mapped value
+    assert surf.get_iv(100.0, 30/365.0) == pytest.approx(0.15)
+    assert surf.get_iv(110.0, 7/365.0) == pytest.approx(0.30)
+
+
+
+def test_norm_cdf_left_tail_precision():
+    """norm_cdf must keep relative accuracy in the far left tail (no 1+erf cancellation)."""
+    import math
+    for x in (-5.0, -8.0, -10.0, -20.0):
+        expected = 0.5 * math.erfc(-x / math.sqrt(2.0))
+        assert expected > 0.0
+        assert optipricer.models.norm_cdf(x) == pytest.approx(expected, rel=1e-12, abs=0)
+
+
+def test_plot_greek_sensitivity_validates_variable():
+    pytest.importorskip("matplotlib")
+    import optipricer.viz as viz
+    with pytest.raises(ValueError, match="Unknown variable_name"):
+        viz.plot_greek_sensitivity("delta", "spot", [90, 100], 100, 100, 0.05, 1.0, 0.2)

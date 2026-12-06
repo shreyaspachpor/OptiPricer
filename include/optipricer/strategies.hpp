@@ -41,8 +41,8 @@ protected:
         if (volatility < 0.0) {
             throw std::invalid_argument("Volatility must be non-negative, got: " + std::to_string(volatility));
         }
-        if (volatility > 10.0) {
-            throw std::invalid_argument("Volatility seems unreasonably high (>1000%), got: " + std::to_string(volatility));
+        if (volatility > 50.0) {
+            throw std::invalid_argument("Volatility seems unreasonably high (>5000%), got: " + std::to_string(volatility));
         }
         if (time_to_maturity <= 0.0) {
             throw std::invalid_argument("Time to maturity must be positive, got: " + std::to_string(time_to_maturity));

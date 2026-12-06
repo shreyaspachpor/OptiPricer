@@ -1,7 +1,7 @@
 # OptiPricer
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python](https://img.shields.io/badge/python-3.7+-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![CI/CD](https://github.com/shreyaspachpor/OptiPricer/actions/workflows/ci.yml/badge.svg)](https://github.com/shreyaspachpor/OptiPricer/actions)
 
 A high-performance options pricing, Greeks sensitivity, and strategy analysis library. OptiPricer combines the sheer speed of a C++ core with a clean, pythonic wrapper to deliver quick calculations and interactive visualizations. It is optimized for European-style stock and index options (such as those traded on the National Stock Exchange of India, NSE).
@@ -25,7 +25,7 @@ A high-performance options pricing, Greeks sensitivity, and strategy analysis li
 ## Installation
 
 ### Prerequisites
-- Python 3.7 or higher
+- Python 3.9 or higher
 - A C++ compiler (automatically configured by pip during build)
 
 ### Standard Install
@@ -229,9 +229,9 @@ OptiPricer computes both first-order and second-order sensitivity measures:
 | :--- | :--- | :--- | :--- |
 | **Delta** | Δ | Price sensitivity to underlying | Call/Put, Strategy |
 | **Gamma** | Γ | Delta sensitivity to underlying | Shared, Strategy |
-| **Vega** | ν | Price sensitivity to volatility | Shared, Strategy |
-| **Theta** | Θ | Time decay (per day) | Call/Put, Strategy |
-| **Rho** | ρ | Price sensitivity to interest rate | Call/Put, Strategy |
+| **Vega** | ν | Price change per 1 percentage-point (0.01) change in volatility | Shared, Strategy |
+| **Theta** | Θ | Time decay per calendar day (annual theta / 365) | Call/Put, Strategy |
+| **Rho** | ρ | Price change per 1 percentage-point (0.01) change in the risk-free rate | Call/Put, Strategy |
 | **Vanna** | ∂Δ/∂σ | Delta sensitivity to volatility | Shared, Strategy |
 | **Volga** | ∂²V/∂σ² | Vega convexity (Vomma) | Shared, Strategy |
 | **Charm** | ∂Δ/∂t | Delta decay over time (per day) | Call/Put, Strategy |

@@ -26,11 +26,19 @@ class OptionChain:
         iv_map (dict, optional): Mapping of strike -> implied volatility (overrides flat vol)
     """
 
-    def __init__(self, S: float, r: float, T: float, strikes: list,
-                 vol: float = 0.20, q: float = 0.0, iv_map: dict = None):
+    def __init__(
+        self,
+        S: float,
+        r: float,
+        T: float,
+        strikes: list,
+        vol: float = 0.20,
+        q: float = 0.0,
+        iv_map: dict = None,
+    ):
         if not strikes:
             raise ValueError("strikes list must not be empty.")
-        
+
         self.S = S
         self.r = r
         self.T = T
@@ -48,30 +56,34 @@ class OptionChain:
         """Build a single chain row for one strike."""
         sigma = self._get_vol(strike)
         model = BlackScholesModel(
-            strike_price=strike, volatility=sigma, risk_free_rate=self.r,
-            time_to_maturity=self.T, underlying_price=self.S, dividend_yield=self.q
+            strike_price=strike,
+            volatility=sigma,
+            risk_free_rate=self.r,
+            time_to_maturity=self.T,
+            underlying_price=self.S,
+            dividend_yield=self.q,
         )
         calc = GreeksCalculator(model)
 
         return {
-            'strike': strike,
-            'iv': sigma,
-            'call_price': model.call_price(),
-            'put_price': model.put_price(),
+            "strike": strike,
+            "iv": sigma,
+            "call_price": model.call_price(),
+            "put_price": model.put_price(),
             # First-order Greeks
-            'call_delta': calc.call_delta(),
-            'put_delta': calc.put_delta(),
-            'gamma': calc.gamma(),
-            'vega': calc.vega(),
-            'call_theta': calc.call_theta(),
-            'put_theta': calc.put_theta(),
-            'call_rho': calc.call_rho(),
-            'put_rho': calc.put_rho(),
+            "call_delta": calc.call_delta(),
+            "put_delta": calc.put_delta(),
+            "gamma": calc.gamma(),
+            "vega": calc.vega(),
+            "call_theta": calc.call_theta(),
+            "put_theta": calc.put_theta(),
+            "call_rho": calc.call_rho(),
+            "put_rho": calc.put_rho(),
             # Second-order Greeks
-            'vanna': calc.vanna(),
-            'volga': calc.volga(),
-            'call_charm': calc.call_charm(),
-            'put_charm': calc.put_charm(),
+            "vanna": calc.vanna(),
+            "volga": calc.volga(),
+            "call_charm": calc.call_charm(),
+            "put_charm": calc.put_charm(),
         }
 
     def build(self) -> list:
@@ -116,7 +128,7 @@ class OptionChain:
 
         if self._chain is None:
             self.build()
-        return pd.DataFrame(self._chain).set_index('strike')
+        return pd.DataFrame(self._chain).set_index("strike")
 
     def atm_strike(self) -> float:
         """
@@ -129,7 +141,7 @@ class OptionChain:
 
     def summary(self) -> dict:
         """
-        Return a summary of the chain: ATM strike, total OI-weighted Greeks, etc.
+        Return a summary of the chain: ATM strike, ATM prices, IV and delta.
 
         Returns:
             dict: Summary statistics of the chain.
@@ -138,19 +150,19 @@ class OptionChain:
             self.build()
 
         atm = self.atm_strike()
-        atm_row = next(r for r in self._chain if r['strike'] == atm)
+        atm_row = next(r for r in self._chain if r["strike"] == atm)
 
         return {
-            'underlying': self.S,
-            'atm_strike': atm,
-            'atm_call_price': atm_row['call_price'],
-            'atm_put_price': atm_row['put_price'],
-            'atm_iv': atm_row['iv'],
-            'atm_call_delta': atm_row['call_delta'],
-            'atm_gamma': atm_row['gamma'],
-            'num_strikes': len(self.strikes),
-            'min_strike': self.strikes[0],
-            'max_strike': self.strikes[-1],
+            "underlying": self.S,
+            "atm_strike": atm,
+            "atm_call_price": atm_row["call_price"],
+            "atm_put_price": atm_row["put_price"],
+            "atm_iv": atm_row["iv"],
+            "atm_call_delta": atm_row["call_delta"],
+            "atm_gamma": atm_row["gamma"],
+            "num_strikes": len(self.strikes),
+            "min_strike": self.strikes[0],
+            "max_strike": self.strikes[-1],
         }
 
     def __repr__(self) -> str:
@@ -178,4 +190,4 @@ def generate_nifty_strikes(spot: float, step: float = 50.0, count: int = 21) -> 
     return [atm + (i - half) * step for i in range(count)]
 
 
-__all__ = ['OptionChain', 'generate_nifty_strikes']
+__all__ = ["OptionChain", "generate_nifty_strikes"]
