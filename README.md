@@ -1,10 +1,11 @@
 # OptiPricer
 
+[![PyPI](https://img.shields.io/pypi/v/optipricer.svg)](https://pypi.org/project/optipricer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![CI/CD](https://github.com/shreyaspachpor/OptiPricer/actions/workflows/ci.yml/badge.svg)](https://github.com/shreyaspachpor/OptiPricer/actions)
 
-A high-performance options pricing, Greeks sensitivity, and strategy analysis library. OptiPricer combines the sheer speed of a C++ core with a clean, pythonic wrapper to deliver quick calculations and interactive visualizations. It is optimized for European-style stock and index options (such as those traded on the National Stock Exchange of India, NSE).
+A high-performance options pricing, Greeks sensitivity, and strategy analysis library. OptiPricer combines the sheer speed of a C++ core with a clean, pythonic wrapper to deliver quick calculations and publication-quality charts. It is optimized for European-style stock and index options (such as those traded on the National Stock Exchange of India, NSE).
 
 ---
 
@@ -18,7 +19,8 @@ A high-performance options pricing, Greeks sensitivity, and strategy analysis li
 - **Advanced Options Strategies**: Model complex portfolios like Straddles, Strangles, Bull/Bear Spreads, and Iron Condors with full portfolio-level Greeks.
 - **Option Chain Builder**: Generate broker-terminal-style option chains with prices, Greeks, and IVs across strikes.
 - **Volatility Surface**: Build, interpolate, and visualize implied volatility surfaces across strikes and expiries.
-- **Interactive Visualizations**: Payoff profiles, Greek sensitivity curves, volatility smiles, and 3D vol surface plots.
+- **NSE Helpers**: Round prices to the exchange tick size and compute contract values per lot.
+- **Visualizations (matplotlib)**: Payoff profiles, Greek sensitivity curves, volatility smiles, and 3D vol surface plots.
 
 ---
 
@@ -26,7 +28,7 @@ A high-performance options pricing, Greeks sensitivity, and strategy analysis li
 
 ### Prerequisites
 - Python 3.10 or higher
-- A C++ compiler (automatically configured by pip during build)
+- Prebuilt wheels are published for Windows, Linux (x86_64) and macOS (Intel and Apple Silicon), so no compiler is needed on those platforms. Elsewhere pip builds from source and needs a C++14 compiler.
 
 ### Standard Install
 ```bash
@@ -185,6 +187,24 @@ strikes, ivs = surface.smile(expiry_index=0)
 
 ---
 
+### 6. NSE Helpers
+
+```python
+from optipricer import nse
+from optipricer.strategies import LongCall
+
+# Round a theoretical price to the NSE tick size (default 0.05)
+print(nse.round_to_tick(100.023))   # 100.0
+
+# Contract value of a strategy per lot. lot_size is required: NSE revises
+# lot sizes periodically, so check the current value on nseindia.com.
+position = LongCall(underlying_price=21500.0, volatility=0.16, risk_free_rate=0.07,
+                    time_to_maturity=30/365.0, strike=21500.0, dividend_yield=0.012)
+print(f"Contract value: INR {nse.contract_value(position, lot_size=75):,.2f}")
+```
+
+---
+
 ## Visualizing Payoffs & Greek Sensitivities
 
 Generate professional charts of option payoffs, Greek curves, and volatility surfaces:
@@ -247,16 +267,17 @@ Run the benchmark suite on your machine:
 python benchmarks/benchmark.py
 ```
 
-Typical results on a modern CPU:
+Example results (v0.2.0, Python 3.11, Windows, modern laptop CPU):
 
 | Operation | Pure Python | OptiPricer (C++) | Speedup |
 | :--- | :--- | :--- | :--- |
-| **100,000 Option Price Evaluations** | ~0.10s | ~0.05s | **~2x** |
-| **10,000 Implied Volatility Solves** | ~0.10s | ~0.03s | **~3.7x** |
+| **100,000 Option Price Evaluations** (cached model object) | ~0.10s | ~0.03s | **~3.4x** |
+| **100,000 Option Price Evaluations** (`optipricer.price` facade) | ~0.10s | ~0.19s | ~0.5x |
+| **10,000 Implied Volatility Solves** | ~0.06s | ~0.02s | **~3.4x** |
 
 ### Key takeaways:
-1. For simple calculations, caching a C++ `BlackScholesModel` object is **~2x faster** than Python. 
-2. For iterative numerical solvers (like implied volatility root-finding), OptiPricer achieves **~3.7x speedup** because the entire loop executes within optimized, native machine instructions.
+1. Reuse a `BlackScholesModel` object in tight loops: it is **~3.4x faster** than pure Python. The one-line `optipricer.price` facade creates a new C++ object on every call, so it is convenient but slower in loops.
+2. Iterative solvers such as implied volatility run their whole loop in native code, giving a **~3.4x speedup**.
 
 ---
 
@@ -283,7 +304,7 @@ OptiPricer/
 ├── tests/python/             # Pytest test suite
 ├── benchmarks/               # Performance benchmarks
 ├── examples/                 # Usage examples and notebooks
-└── .github/workflows/        # CI/CD pipeline
+└── .github/workflows/        # CI (tests) and release (wheels + PyPI) pipelines
 ```
 
 ---

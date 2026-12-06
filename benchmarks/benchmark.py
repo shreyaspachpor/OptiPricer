@@ -161,7 +161,7 @@ def run_benchmarks():
         
     print("=" * 70)
     print("Interpretation:")
-    print("1. For simple calculations, C++ Method with a cached object is ~2x faster")
+    print("1. For simple calculations, C++ Method with a cached object is ~3x faster")
     print("   than pure Python, but facade pricing has pybind11 object instantiation overhead.")
     print("2. For iterative numerical routines (like IV solving), C++ outperforms")
     print("   pure Python significantly because the loop runs fully inside C++ compiled code.")
