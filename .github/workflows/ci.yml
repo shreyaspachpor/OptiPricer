@@ -33,6 +33,10 @@ jobs:
     - name: Run unit tests
       run: pytest
 
+    - name: Run benchmarks
+      if: matrix.python-version == '3.13'
+      run: python benchmarks/benchmark.py
+
   check-dist:
     runs-on: ubuntu-latest
     steps:

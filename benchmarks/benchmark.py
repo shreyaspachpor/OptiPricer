@@ -136,6 +136,20 @@ def main():
     print("American put (500 steps)")
     show("  american.price", best(lambda: op.american.price(S, K, r, T, vol, q, "put"), 100))
 
+    if not op._core._use_avx2(True):
+        print("No AVX2 on this machine")
+        return
+    print("AVX2 code against plain code, 1M items")
+    for name, func in {
+        "price": lambda: op.batch.price(spots, 100, r, T, vol, q),
+        "implied_vol": lambda: op.batch.implied_vol(quotes, spots, 100, r, T, q),
+        "greeks": lambda: op.batch.greeks(spots, 100, r, T, vol, q),
+    }.items():
+        op._core._use_avx2(False)
+        base = show(f"  batch.{name}, plain", best(func), n)
+        op._core._use_avx2(True)
+        show(f"  batch.{name}, AVX2", best(func), n, base)
+
 
 if __name__ == "__main__":
     main()
