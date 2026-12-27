@@ -133,7 +133,7 @@
 
   // --- Controls ---
   function slider(name, min, max, step, key, show) {
-    const value = el("output"), input = el("input", { type: "range", min, max, step, oninput: () => { stop(); set({ [key]: Number(input.value) }); } });
+    const value = el("output"), input = el("input", { type: "range", className: "range range-primary range-xs", min, max, step, oninput: () => { stop(); set({ [key]: Number(input.value) }); } });
     return {
       node: el("label", {}, el("span", {}, name, value), input),
       sync() { input.value = state[key]; value.textContent = show(state[key]); },
@@ -146,15 +146,17 @@
     slider("Volatility shift", -0.2, 0.3, 0.005, "shift", (v) => signed(v * 100, 1) + " pts")];
 
   let playing = 0;
-  const play = el("button", { type: "button", onclick: () => (playing ? stop() : start()) }, "Play time decay");
+  const play = button({ onclick: () => (playing ? stop() : start()) });
+  const playLabel = (name, text) => play.replaceChildren(icon(name), text);
+  playLabel("play", "Play time decay");
   function stop() {
     cancelAnimationFrame(playing);
     playing = 0;
-    play.textContent = "Play time decay";
+    playLabel("play", "Play time decay");
   }
   function start() {
     const from = state.days >= D.horizonDays ? 0 : state.days, t0 = performance.now();
-    play.textContent = "Pause";
+    playLabel("pause", "Pause");
     const tick = (t) => {
       const days = Math.min(D.horizonDays, from + Math.max(0, t - t0) / 5000 * D.horizonDays);
       playing = requestAnimationFrame(tick);
@@ -164,13 +166,20 @@
     playing = requestAnimationFrame(tick);
   }
 
-  const tileOf = (label, value) => {
-    const b = el("b", {}, value);
-    return { node: el("div", { className: "tile" }, el("span", {}, label), b), b };
+  const sign = (v) => (v > 1e-9 ? "up" : v < -1e-9 ? "down" : "");
+  const figure = (name, tone, label, value) => {
+    const node = el("div", { className: "figure" }, chip(name, tone),
+      el("div", {}, el("span", { className: "label" }, label), el("div", { className: "value" }, value)));
+    node.style.setProperty("--tone", `var(--${tone})`);
+    return node;
   };
-  const live = ["Scenario P&L", "Delta", "Gamma", "Vega", "Theta per day"].map((l) => tileOf(l, ""));
-  const greekNote = el("span", { className: "sub" });
-  const greekButtons = GREEKS.map(([name], i) => el("button", { type: "button", onclick: () => set({ greek: i }) }, name));
+  const live = ["Scenario P&L", "Delta", "Gamma", "Vega", "Theta per day"].map((label) => {
+    const value = el("div", { className: "value" });
+    return { value, node: el("div", { className: "reading" }, el("span", { className: "label" }, label), value) };
+  });
+  const colored = (v) => el("span", { className: sign(v) }, money(v));
+  const greekNote = el("span");
+  const greekButtons = GREEKS.map(([name], i) => button({ className: "btn btn-sm join-item", onclick: () => set({ greek: i }) }, name));
 
   const MOVES = [-0.1, -0.05, -0.03, -0.01, 0, 0.01, 0.03, 0.05, 0.1];
   const stress = el("div");
@@ -178,13 +187,14 @@
     ["Spot move", "Spot", "Scenario P&L", expiryName, "Delta", "Gamma", "Vega", "Theta per day"],
     MOVES.map((m) => {
       const S = D.S * (1 + m), end = at(S, D.horizonDays, state.shift)[0], v = at(S, state.days, state.shift);
-      return [signed(m * 100, 0) + "%", num(S, 2), money(v[0]), money(end), num(v[1]), num(v[2]), num(v[3]), money(v[4])];
-    })));
+      return [signed(m * 100, 0) + "%", num(S, 2), colored(v[0]), colored(end), num(v[1]), num(v[2]), num(v[3]), money(v[4])];
+    }), MOVES.indexOf(0)));
 
   const update = frame(() => {
     sliders.forEach((s) => s.sync());
     const v = at(state.spot, state.days, state.shift);
-    [money(v[0]), num(v[1]), num(v[2]), money(v[3]), money(v[4])].forEach((s, i) => { live[i].b.textContent = s; });
+    [money(v[0]), num(v[1]), num(v[2]), money(v[3]), money(v[4])].forEach((s, i) => { live[i].value.textContent = s; });
+    live[0].value.className = "value " + sign(v[0]);
     greekButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === state.greek)));
     greekNote.textContent = GREEKS[state.greek][1];
     pnl.draw();
@@ -198,39 +208,37 @@
   }
 
   const be = D.breakevens.length ? D.breakevens.map((b) => num(b, 2)).join(" / ") : "None";
-  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const loss = D.maxLoss === null || D.maxLoss < 0;
   document.getElementById("app").append(
-    el("div", {}, el("h1", {}, D.title),
-      el("div", { className: "sub" }, `Spot ${num(D.S, 2)}, ${num(D.horizonDays, 1)} days to ${D.mixedExpiries ? "nearest " : ""}expiry`)),
-    el("section", { className: "card tiles" }, ...[
-      [D.netPremium < 0 ? "Net credit" : "Net debit", money(Math.abs(D.netPremium))],
-      ["Max profit", money(D.maxProfit)],
-      ["Max loss", money(D.maxLoss)],
-      [D.breakevens.length === 1 ? "Breakeven" : "Breakevens", be],
-      ["Probability of profit", D.pop === null ? "–" : num(D.pop * 100, 1) + "%"],
-    ].map(([l, v]) => tileOf(l, v).node)),
-    el("section", { className: "card" },
-      el("div", { className: "sliders" }, ...sliders.map((s) => s.node),
-        el("div", { className: "row" }, play, el("button", { type: "button", onclick: () => { stop(); set({ spot: D.S, days: 0, shift: 0 }); } }, "Reset scenario"))),
-      el("div", { className: "tiles", style: { marginTop: "14px" } }, ...live.map((t) => t.node))),
-    el("section", { className: "card" },
-      el("div", { className: "row head" }, el("h2", {}, "Profit and loss"), legend([["Scenario", "s1"], [expiryName, "s2"]]), pnl.buttons()),
-      pnl.host, el("div", { className: "sub" }, HINT)),
+    header("layers", D.title, [
+      badge("Spot " + num(D.S, 2), "activity"),
+      badge(`${num(D.horizonDays, 1)} days to ${D.mixedExpiries ? "nearest " : ""}expiry`, "calendar-days"),
+      badge(D.legs.length + (D.legs.length === 1 ? " leg" : " legs"), "layers")]),
+    el("div", { className: "figures" },
+      figure("wallet", "s1", D.netPremium < 0 ? "Net credit" : "Net debit", money(Math.abs(D.netPremium))),
+      figure("trending-up", "good", "Max profit", money(D.maxProfit)),
+      figure("trending-down", loss ? "bad" : "good", "Max loss", money(D.maxLoss)),
+      figure("scale", "s4", D.breakevens.length === 1 ? "Breakeven" : "Breakevens", be),
+      figure("circle-percent", "s7", "Probability of profit", D.pop === null ? "–" : num(D.pop * 100, 1) + "%")),
+    panel("sliders-horizontal", "Scenario",
+      [el("div", { className: "row tight" }, play, button({ onclick: () => { stop(); set({ spot: D.S, days: 0, shift: 0 }); } }, icon("rotate-ccw"), "Reset scenario"))],
+      [el("div", { className: "panel-body" }, el("div", { className: "sliders" }, ...sliders.map((s) => s.node)),
+        el("div", { className: "readings" }, ...live.map((t) => t.node)))]),
+    panel("chart-line", "Profit and loss", [legend([["Scenario", "s1"], [expiryName, "s2"]]), pnl.buttons()],
+      [el("div", { className: "panel-body" }, pnl.host)], hint()),
     el("div", { className: "pair" },
-      el("section", { className: "card" },
-        el("div", { className: "row head" }, el("div", { className: "row", style: { gap: "4px" }, role: "group", "aria-label": "Greek" }, ...greekButtons), greekNote),
-        greek.host),
-      el("section", { className: "card" },
-        el("div", { className: "row head" }, el("h2", {}, "P&L by spot and date"),
-          el("div", { className: "row legend", style: { gap: "6px" } }, scaleLo,
-            el("div", { className: "scale", style: { background: "linear-gradient(90deg, var(--div-neg), var(--div-mid), var(--div-pos))" } }), scaleHi)),
-        map, el("div", { className: "sub" }, "Click a point to set the scenario."))),
-    el("section", { className: "card" }, el("h2", {}, "Scenario table"), stress),
-    el("section", { className: "card" }, el("h2", {}, "Positions"), table(
+      panel("activity", "Greeks", [el("div", { className: "join", role: "group", "aria-label": "Greek" }, ...greekButtons)],
+        [el("div", { className: "panel-body" }, greek.host)], greekNote),
+      panel("grid-3x3", "P&L by spot and date", [el("div", { className: "row legend tight" }, scaleLo,
+        el("div", { className: "scale", style: { background: "linear-gradient(90deg, var(--div-neg), var(--div-mid), var(--div-pos))" } }), scaleHi)],
+        [el("div", { className: "panel-body" }, map)], "Click a point to set the scenario.")),
+    panel("table-2", "Scenario table", [], [stress]),
+    panel("target", "Positions", [], [table(
       ["Leg", "Quantity", "Strike", "Days", "Volatility", "Entry price"],
-      D.legs.map((l) => [(l.quantity > 0 ? "Long " : "Short ") + l.kind, num(Math.abs(l.quantity), 2),
-        l.strike === null ? "–" : num(l.strike, 2), l.T === null ? "–" : num(l.T * 365, 1),
-        l.vol === null ? "–" : num(l.vol * 100, 2) + "%", D.currency + num(l.entry, 2)]))));
+      D.legs.map((l) => [
+        el("span", { className: "row tight" }, el("span", { className: "badge badge-sm " + (l.quantity > 0 ? "long" : "short") }, l.quantity > 0 ? "Long" : "Short"), l.kind),
+        num(Math.abs(l.quantity), 2), l.strike === null ? "–" : num(l.strike, 2), l.T === null ? "–" : num(l.T * 365, 1),
+        l.vol === null ? "–" : num(l.vol * 100, 2) + "%", D.currency + amounts.format(l.entry)]))]));
   window.explorer = { state, set, pnl, greek };
   set({});
 }

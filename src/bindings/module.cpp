@@ -5,15 +5,9 @@ PYBIND11_MODULE(_core, m)
 {
      m.doc() = "OptiPricer: A comprehensive options pricing and analysis library";
 
-     py::register_exception_translator([](std::exception_ptr p)
-                                       {
-        try {
-            if (p) std::rethrow_exception(p);
-        } catch (const std::invalid_argument &e) {
-            PyErr_SetString(PyExc_ValueError, e.what());
-        } catch (const std::runtime_error &e) {
-            PyErr_SetString(PyExc_RuntimeError, e.what());
-        } });
+     // No exception translator here: pybind11 already maps std::invalid_argument to
+     // ValueError and std::runtime_error to RuntimeError, and a global one would also
+     // intercept the exceptions of every other pybind11 module (it broke matplotlib).
 
      // Utility functions
      m.def("norm_cdf", &optipricer::utils::norm_cdf, "Standard normal cumulative distribution function",

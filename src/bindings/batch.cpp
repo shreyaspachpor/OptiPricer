@@ -186,6 +186,7 @@ namespace
 
      // --- Portfolios ---------------------------------------------------------
 
+     constexpr int POSITION_GREEKS = 8; // rows returned by portfolio_greeks
      enum Kind { PUT = 0, CALL = 1, UNDERLYING = 2 };
      struct Leg
      {
@@ -249,18 +250,17 @@ namespace
      /// Rows: delta, gamma, vega, theta, rho, vanna, volga, charm
      Array portfolio_greeks(Array legs_, double r, double q, Array S_, Array elapsed_, Array shift_)
      {
-          constexpr int ROWS = 8;
           // Row of kernel::Greeks behind each output, for calls and for puts
-          static const int source[2][ROWS] = {{1, 2, 3, 5, 7, 8, 9, 11}, {0, 2, 3, 4, 6, 8, 9, 10}};
+          static const int source[2][POSITION_GREEKS] = {{1, 2, 3, 5, 7, 8, 9, 11}, {0, 2, 3, 4, 6, 8, 9, 10}};
           const std::vector<Leg> legs = read_legs(legs_);
           const Grid grid{&S_, &elapsed_, &shift_};
           const Column S(S_, grid), elapsed(elapsed_, grid), shift(shift_, grid);
-          Array out(stacked(ROWS, grid.shape));
+          Array out(stacked(POSITION_GREEKS, grid.shape));
           double *o = out.mutable_data();
           py::gil_scoped_release nogil;
           for_blocks(grid.n, MIN_CHUNK / 2 / static_cast<py::ssize_t>(legs.size() + 1), [&](py::ssize_t i, int n) {
                simd::Block b;
-               double days[simd::BLOCK], dv[simd::BLOCK], g[simd::GREEKS][simd::BLOCK], total[ROWS][simd::BLOCK] = {};
+               double days[simd::BLOCK], dv[simd::BLOCK], g[simd::GREEKS][simd::BLOCK], total[POSITION_GREEKS][simd::BLOCK] = {};
                S.load(i, n, b.S), elapsed.load(i, n, days), shift.load(i, n, dv);
                std::fill(b.r, b.r + n, r);
                std::fill(b.q, b.q + n, q);
@@ -274,11 +274,11 @@ namespace
                     }
                     load_leg(leg, days, dv, n, b);
                     simd::greeks(b, n, g);
-                    for (int k = 0; k < ROWS; ++k)
+                    for (int k = 0; k < POSITION_GREEKS; ++k)
                          for (int j = 0; j < n; ++j)
                               total[k][j] += leg.quantity * g[source[leg.kind][k]][j];
                }
-               for (int k = 0; k < ROWS; ++k)
+               for (int k = 0; k < POSITION_GREEKS; ++k)
                     std::copy(total[k], total[k] + n, o + k * grid.n + i);
           });
           return out;

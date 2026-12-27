@@ -162,29 +162,27 @@
     }),
     xFormat: (x) => "Strike " + num(x, 2), yFormat: (v) => num(v, 2) + "%",
   });
-  const picked = el("output"), pick = el("input", { type: "range", min: 0, max: nT - 1, step: 1, value: 0, oninput: () => select(Number(pick.value)) });
+  const chosen = el("output"), pick = el("input", { type: "range", className: "range range-primary range-xs", min: 0, max: nT - 1, step: 1, value: 0, oninput: () => select(Number(pick.value)) });
   function select(j) {
     selected = j;
     pick.value = j;
     pick.setAttribute("aria-valuetext", dayText(D.days[j]));
-    picked.textContent = dayText(D.days[j]);
+    chosen.textContent = dayText(D.days[j]);
     draw();
     smile.redraw();
   }
 
   document.getElementById("app").append(
-    el("h1", {}, D.title),
-    el("section", { className: "card" },
-      el("div", { className: "row head" }, el("h2", {}, "Surface"),
-        el("div", { className: "row legend", style: { gap: "6px" } }, pct(zLo),
-          el("div", { className: "scale", style: { background: "linear-gradient(90deg, var(--seq-lo), var(--seq-hi))" } }), pct(zHi)),
-        el("button", { type: "button", onclick: reset }, "Reset view")),
-      host, el("div", { className: "sub" }, "Drag to rotate. Click a point to select its expiry. Click, then scroll to zoom.")),
-    el("section", { className: "card" },
-      el("div", { className: "row head" }, el("h2", {}, "Smile, implied volatility (%)"), legend([["Selected expiry", "s2"], ["Other expiries", "muted-line"]]), smile.buttons()),
-      nT > 1 ? el("div", { className: "sliders" }, el("label", {}, el("span", {}, "Expiry", picked), pick)) : "",
-      smile.host),
-    el("details", { className: "card" }, el("summary", {}, "Data table"),
+    header("box", D.title, [badge(nK + " strikes", "target"), badge(nT + (nT === 1 ? " expiry" : " expiries"), "calendar-days")]),
+    panel("box", "Surface", [
+      el("div", { className: "row legend tight" }, pct(zLo),
+        el("div", { className: "scale", style: { background: "linear-gradient(90deg, var(--seq-lo), var(--seq-hi))" } }), pct(zHi)),
+      button({ onclick: reset }, icon("rotate-ccw"), "Reset view")],
+    [el("div", { className: "panel-body" }, host)], "Drag to rotate. Click a point to select its expiry. Click, then scroll to zoom."),
+    panel("activity", "Smile, implied volatility (%)", [legend([["Selected expiry", "s2"], ["Other expiries", "muted-line"]]), smile.buttons()],
+      [el("div", { className: "panel-body" },
+        nT > 1 ? el("div", { className: "sliders" }, el("label", {}, el("span", {}, "Expiry", chosen), pick)) : "", smile.host)], hint()),
+    dataTable("Data table",
       table(["Strike", ...D.days.map(dayText)], D.strikes.map((k, i) => [num(k, 2), ...D.iv.map((row) => (row[i] === null ? "–" : pct(row[i])))]))));
   window.surface = { cam, select, draw };
   select(0);

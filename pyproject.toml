@@ -68,7 +68,7 @@ packages = ["optipricer", "optipricer.viz"]
 
 [tool.setuptools.package-data]
 optipricer = ["*.pyi", "py.typed"]
-"optipricer.viz" = ["assets/*"]
+"optipricer.viz" = ["assets/*.*", "assets/vendor/*"]
 
 
 [tool.pytest.ini_options]
