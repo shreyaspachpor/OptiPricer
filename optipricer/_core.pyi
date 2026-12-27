@@ -12,6 +12,10 @@ def norm_pdf(x: float) -> float:
     """Standard normal probability density function."""
     ...
 
+def _use_avx2(on: bool) -> bool:
+    """Turn AVX2 code on or off (for tests and benchmarks); returns whether it is on."""
+    ...
+
 class models:
     class BlackScholesModel:
         def __init__(

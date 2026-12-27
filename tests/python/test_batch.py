@@ -3,7 +3,17 @@ import numpy as np
 import pytest
 
 import optipricer as op
-from optipricer import batch
+from optipricer import _core, batch
+
+
+@pytest.fixture(params=["avx2", "plain"], autouse=True, scope="module")
+def instruction_set(request):
+    """Run every test here on both code paths, as most machines would only ever use one."""
+    on = _core._use_avx2(request.param == "avx2")
+    if request.param == "avx2" and not on:
+        pytest.skip("no AVX2 on this machine")
+    yield
+    _core._use_avx2(True)
 
 
 @pytest.fixture(scope="module")
@@ -92,3 +102,14 @@ def test_expired_and_worthless_limits():
     np.testing.assert_allclose(batch.price([90, 110], 100, 0.05, 0, 0.2, option="put"), [10, 0])
     assert batch.price(0, 100, 0.05, 1, 0.2, option="put") == pytest.approx(100 * np.exp(-0.05))
     assert batch.price(0, 100, 0.05, 1, 0.2) == 0
+
+
+def test_every_length_matches_scalar():
+    """Partial vectors at the end of a block, and nothing written past the end."""
+    spots = np.linspace(80, 120, 135)
+    prices = np.array([op.price(s, 100, 0.05, 0.5, 0.2) for s in spots])
+    deltas = np.array([op.greeks(s, 100, 0.05, 0.5, 0.2)["call_delta"] for s in spots])
+    for n in [*range(1, 10), 127, 128, 129, 135]:
+        np.testing.assert_allclose(batch.price(spots[:n], 100, 0.05, 0.5, 0.2), prices[:n], rtol=1e-12)
+        np.testing.assert_allclose(batch.greeks(spots[:n], 100, 0.05, 0.5, 0.2)["call_delta"], deltas[:n], rtol=1e-12)
+        np.testing.assert_allclose(batch.implied_vol(prices[:n], spots[:n], 100, 0.05, 0.5), 0.2, rtol=1e-9)

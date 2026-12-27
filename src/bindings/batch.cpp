@@ -361,6 +361,9 @@ namespace
 
 void bind_batch(py::module_ &m)
 {
+     m.def("_use_avx2", &simd::use_avx2, "Turn AVX2 code on or off (for tests and benchmarks); returns whether it is on.",
+           py::arg("on"));
+
      py::module_ batch = m.def_submodule("batch", "Array kernels behind optipricer.batch, Portfolio and VolatilitySurface");
      batch.def("price", &price);
      batch.def("greeks", &greeks, "Rows follow the declaration order of kernel::Greeks");

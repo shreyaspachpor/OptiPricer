@@ -11,7 +11,7 @@ A high-performance options pricing, Greeks sensitivity, and strategy analysis li
 
 ## Features
 
-- **High-Performance C++ Core**: One set of C++ kernels behind every API. Array inputs run through SIMD code (AVX2 where available) on several threads, with the GIL released.
+- **High-Performance C++ Core**: One set of C++ kernels behind every API. Array inputs run through SIMD code (AVX2 on x86-64 Linux, macOS and Windows, chosen at run time) on several threads, with the GIL released.
 - **Array API**: `optipricer.batch` prices, differentiates and inverts millions of options per call, with NumPy broadcasting.
 - **Portfolios**: Legs with their own volatility, expiry and entry price (skewed spreads, calendars, covered calls), with scenario grids and probability of profit.
 - **Market Chain Analytics**: Implied forward, smile, expected move, put-call ratio and max pain from quoted premiums.
