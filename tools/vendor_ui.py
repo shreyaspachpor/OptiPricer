@@ -14,14 +14,9 @@ import sys
 from pathlib import Path
 
 COMPONENTS = [
-    "components/badge", "components/button", "components/card", "components/kbd",
-    "components/range", "components/table", "utilities/join",
+    "components/button", "components/card", "components/range", "components/stat", "components/table", "utilities/join",
 ]
-ICONS = [
-    "activity", "box", "calendar-days", "chart-line", "circle-percent", "grid-3x3", "layers", "minus",
-    "moon", "pause", "play", "plus", "rotate-ccw", "scale", "sliders-horizontal", "sun", "table-2",
-    "target", "trending-down", "trending-up", "wallet",
-]
+ICONS = ["minus", "moon", "pause", "play", "plus", "sun"]
 OUT = Path(__file__).resolve().parent.parent / "optipricer" / "viz" / "assets" / "vendor"
 
 

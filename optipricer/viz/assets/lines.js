@@ -31,8 +31,8 @@
   const rows = [], step = Math.max(1, Math.floor((D.n - 1) / 20));
   for (let i = 0; i < D.n; i += step) rows.push([num(xAt(i), xDigits), ...series.map((s) => num(s.column.y[i]))]);
   document.getElementById("app").append(
-    header("chart-line", D.title, [badge(num(D.n, 0) + " points", "activity"), badge(num(series.length, 0) + " series", "layers")]),
-    panel("activity", D.yLabel || "Value", [toggles, plot.buttons()], [el("div", { className: "panel-body" }, plot.host)], hint()),
+    header(D.title, [num(D.n, 0) + " points", num(series.length, 0) + " series"]),
+    panel(D.yLabel || "Value", [toggles, plot.buttons()], plot.host, hint()),
     dataTable(step > 1 ? `Data table (every ${num(step, 0)}th of ${num(D.n, 0)} points)` : "Data table",
       table([D.xLabel || "x", ...series.map((s) => s.name)], rows)));
 }
