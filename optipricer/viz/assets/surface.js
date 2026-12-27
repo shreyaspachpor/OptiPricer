@@ -162,7 +162,7 @@
     }),
     xFormat: (x) => "Strike " + num(x, 2), yFormat: (v) => num(v, 2) + "%",
   });
-  const chosen = el("output"), pick = el("input", { type: "range", className: "range range-primary range-xs", min: 0, max: nT - 1, step: 1, value: 0, oninput: () => select(Number(pick.value)) });
+  const chosen = el("output"), pick = el("input", { type: "range", className: "range range-neutral range-xs", min: 0, max: nT - 1, step: 1, value: 0, oninput: () => select(Number(pick.value)) });
   function select(j) {
     selected = j;
     pick.value = j;
@@ -173,15 +173,14 @@
   }
 
   document.getElementById("app").append(
-    header("box", D.title, [badge(nK + " strikes", "target"), badge(nT + (nT === 1 ? " expiry" : " expiries"), "calendar-days")]),
-    panel("box", "Surface", [
+    header(D.title, [nK + " strikes", nT + (nT === 1 ? " expiry" : " expiries")]),
+    panel("Surface", [
       el("div", { className: "row legend tight" }, pct(zLo),
         el("div", { className: "scale", style: { background: "linear-gradient(90deg, var(--seq-lo), var(--seq-hi))" } }), pct(zHi)),
-      button({ onclick: reset }, icon("rotate-ccw"), "Reset view")],
-    [el("div", { className: "panel-body" }, host)], "Drag to rotate. Click a point to select its expiry. Click, then scroll to zoom."),
-    panel("activity", "Smile, implied volatility (%)", [legend([["Selected expiry", "s2"], ["Other expiries", "muted-line"]]), smile.buttons()],
-      [el("div", { className: "panel-body" },
-        nT > 1 ? el("div", { className: "sliders" }, el("label", {}, el("span", {}, "Expiry", chosen), pick)) : "", smile.host)], hint()),
+      button({ onclick: reset }, "Reset view")],
+    host, note("Drag to rotate. Click a point to select its expiry. Click, then scroll to zoom.")),
+    panel("Smile, implied volatility (%)", [legend([["Selected expiry", "s2"], ["Other expiries", "muted-line"]]), smile.buttons()],
+      nT > 1 ? el("div", { className: "sliders" }, el("label", {}, el("span", {}, "Expiry", chosen), pick)) : "", smile.host, hint()),
     dataTable("Data table",
       table(["Strike", ...D.days.map(dayText)], D.strikes.map((k, i) => [num(k, 2), ...D.iv.map((row) => (row[i] === null ? "–" : pct(row[i])))]))));
   window.surface = { cam, select, draw };

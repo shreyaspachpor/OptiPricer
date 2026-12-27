@@ -22,28 +22,23 @@ function icon(name) {
   svg.innerHTML = ICONS[name];
   return svg;
 }
-const chip = (name, tone) => {
-  const node = el("span", { className: "chip" }, icon(name));
-  if (tone) node.style.setProperty("--tone", `var(--${tone})`);
-  return node;
-};
 const button = (props, ...children) => el("button", { type: "button", className: "btn btn-sm", ...props }, ...children);
-const badge = (text, name) => el("span", { className: "badge" }, ...(name ? [icon(name)] : []), text);
+const spread = (...children) => el("div", { className: "row between" }, ...children);
 
-// Card with a header strip. extras go on the right of the header; foot is optional.
-function panel(name, title, extras, body, foot) {
-  return el("section", { className: "card" },
-    el("div", { className: "panel-head" }, el("div", { className: "title" }, chip(name), typeof title === "string" ? el("h2", {}, title) : title), ...extras),
-    ...body, ...(foot ? [el("div", { className: "panel-foot" }, foot)] : []));
+function panel(title, extras, ...body) {
+  return el("section", { className: "card" }, el("div", { className: "card-body" }, spread(el("h2", {}, title), ...extras), ...body));
 }
-function dataTable(title, content) {
-  return el("details", { className: "card" }, el("summary", {}, chip("table-2"), title), content);
+const note = (text) => el("div", { className: "sub" }, text);
+const dataTable = (title, content) => el("details", { className: "card" }, el("summary", {}, title), content);
+function stat(label, value = "") {
+  const node = el("div", { className: "stat-value" }, value);
+  return { value: node, node: el("div", { className: "stat" }, el("div", { className: "stat-title" }, label), node) };
 }
 
 // Follow the system's light or dark setting until the reader picks one
 const root = document.documentElement, darkQuery = matchMedia("(prefers-color-scheme: dark)");
 let picked = false;
-const themeButton = button({ title: "Switch between light and dark", "aria-label": "Switch between light and dark",
+const themeButton = button({ className: "btn btn-sm btn-square", title: "Switch between light and dark", "aria-label": "Switch between light and dark",
   onclick() { picked = true; setTheme(root.dataset.theme === "dark" ? "light" : "dark"); } });
 function setTheme(name) {
   root.dataset.theme = name;
@@ -53,11 +48,8 @@ function setTheme(name) {
 setTheme(darkQuery.matches ? "dark" : "light");
 darkQuery.addEventListener("change", () => { if (!picked) setTheme(darkQuery.matches ? "dark" : "light"); });
 
-function header(name, title, badges) {
-  return el("header", { className: "card hero" }, el("div", { className: "row" },
-    el("div", { className: "title" }, chip(name), el("h1", {}, title)),
-    el("div", { className: "row tight" }, ...badges, themeButton)));
-}
+const header = (title, facts) => el("header", { className: "row between" },
+  el("div", {}, el("h1", {}, title), note(facts.join(" · "))), themeButton);
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim();
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
@@ -222,7 +214,7 @@ class Plot {
     return el("div", { className: "join" },
       button({ className: "btn btn-sm join-item", "aria-label": "Zoom in", title: "Zoom in", onclick: () => this.zoom(0.6) }, icon("plus")),
       button({ className: "btn btn-sm join-item", "aria-label": "Zoom out", title: "Zoom out", onclick: () => this.zoom(1 / 0.6) }, icon("minus")),
-      button({ className: "btn btn-sm join-item", onclick: () => this.reset() }, icon("rotate-ccw"), "Reset"));
+      button({ className: "btn btn-sm join-item", onclick: () => this.reset() }, "Reset"));
   }
 
   px(x) { return this.pad.l + (x - this.view[0]) / (this.view[1] - this.view[0]) * this.w; }
@@ -482,11 +474,9 @@ function legend(items) {
 
 // mark: optional index of a row to highlight
 function table(head, rows, mark) {
-  return el("div", { className: "scroll round" }, el("table", { className: "table table-sm" },
+  return el("div", { className: "scroll" }, el("table", { className: "table table-sm" },
     el("thead", {}, el("tr", {}, ...head.map((h) => el("th", { scope: "col" }, h)))),
     el("tbody", {}, ...rows.map((r, i) => el("tr", { className: i === mark ? "here" : "" }, ...r.map((c) => el("td", {}, c)))))));
 }
 
-const hint = () => el("div", { className: "row tight" }, el("kbd", { className: "kbd kbd-xs" }, "Drag"), "pan",
-  el("kbd", { className: "kbd kbd-xs" }, "Click"), "then", el("kbd", { className: "kbd kbd-xs" }, "Scroll"), "zoom",
-  el("kbd", { className: "kbd kbd-xs" }, "Double-click"), "reset");
+const hint = () => note("Drag to pan. Click, then scroll to zoom. Double-click to reset.");
