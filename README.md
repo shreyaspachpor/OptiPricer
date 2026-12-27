@@ -11,16 +11,21 @@ A high-performance options pricing, Greeks sensitivity, and strategy analysis li
 
 ## Features
 
-- **High-Performance C++ Core**: Heavy math and iterative solvers are compiled to native code, wrapped via `pybind11` for maximal performance.
+- **High-Performance C++ Core**: One set of C++ kernels behind every API. Array inputs run through SIMD code (AVX2 where available) on several threads, with the GIL released.
+- **Array API**: `optipricer.batch` prices, differentiates and inverts millions of options per call, with NumPy broadcasting.
+- **Portfolios**: Legs with their own volatility, expiry and entry price (skewed spreads, calendars, covered calls), with scenario grids and probability of profit.
+- **Market Chain Analytics**: Implied forward, smile, expected move, put-call ratio and max pain from quoted premiums.
+- **American Options**: Fast binomial pricing with early exercise.
+- **Interactive Charts**: Self-contained HTML files with live sliders. No server, network or extra packages needed.
 - **Pythonic Facade API**: Simple, clean one-liners for pricing, Greeks, and implied volatilities.
 - **Continuous Dividend Yield Support** ($q$): Integrated across all model layers (crucial for pricing index options like NIFTY).
 - **Implied Volatility (IV) Solver**: Fast, robust safeguarded Newton-Raphson with bisection bracketing on [1e-6, 50]; raises `ValueError` for prices outside no-arbitrage bounds and `RuntimeError` if it fails to converge.
 - **First & Second-Order Greeks**: Full suite including Delta, Gamma, Vega, Theta, Rho, **Vanna**, **Volga**, and **Charm**.
-- **Advanced Options Strategies**: Model complex portfolios like Straddles, Strangles, Bull/Bear Spreads, and Iron Condors with full portfolio-level Greeks.
+- **Advanced Options Strategies**: Straddles, Strangles, debit and credit Spreads, Butterflies, Iron Butterflies and Iron Condors with full portfolio-level Greeks.
 - **Option Chain Builder**: Generate broker-terminal-style option chains with prices, Greeks, and IVs across strikes.
 - **Volatility Surface**: Build, interpolate, and visualize implied volatility surfaces across strikes and expiries.
 - **NSE Helpers**: Round prices to the exchange tick size and compute contract values per lot.
-- **Visualizations (matplotlib)**: Payoff profiles, Greek sensitivity curves, volatility smiles, and 3D vol surface plots.
+- **Static Charts (matplotlib)**: Payoff profiles, Greek sensitivity curves, volatility smiles, and 3D vol surface plots.
 
 ---
 
@@ -37,7 +42,7 @@ pip install optipricer
 
 ### Install with Optional Dependencies
 ```bash
-pip install optipricer[viz]    # Matplotlib for plotting
+pip install optipricer[viz]    # Matplotlib, for static charts only
 pip install optipricer[data]   # Pandas for DataFrames
 pip install optipricer[all]    # Everything
 ```
@@ -216,9 +221,97 @@ print(f"Contract value: INR {nse.contract_value(position, lot_size=75):,.2f}")
 
 ---
 
-## Visualizing Payoffs & Greek Sensitivities
+### 7. Arrays
 
-Generate professional charts of option payoffs, Greek curves, and volatility surfaces:
+Pass arrays to `optipricer.batch` instead of looping in Python. Inputs broadcast like NumPy; elements that cannot be computed (a missing or arbitrageable quote) come back as NaN instead of raising.
+
+```python
+import numpy as np
+from optipricer import batch
+
+spots = np.linspace(90, 110, 1_000_000)
+prices = batch.price(spots, 100, r=0.05, T=0.25, vol=0.2)
+gamma = batch.greeks(spots, 100, r=0.05, T=0.25, vol=0.2)["gamma"]
+vols = batch.implied_vol(prices, spots, 100, r=0.05, T=0.25)
+
+# A spot x volatility grid
+grid = batch.price(np.linspace(90, 110, 50)[:, None], 100, 0.05, 0.25, np.linspace(0.1, 0.4, 30))
+```
+
+---
+
+### 8. Portfolios
+
+`strategies` assume one volatility and one expiry. `Portfolio` gives each leg its own. Quantities are signed: negative is short.
+
+```python
+from optipricer import Portfolio
+
+calendar = (
+    Portfolio(S=100, r=0.05, name="Calendar spread")
+    .add_call(100, T=30/365, vol=0.22, quantity=-1)
+    .add_call(100, T=90/365, vol=0.20, quantity=1)      # entry_price=... to use your fill
+)
+
+calendar.pnl(spot=[95, 100, 105], days_forward=10, vol_shift=0.01)
+calendar.greeks()                                       # net delta, gamma, vega, theta, ...
+calendar.analytics()                                    # breakevens, max profit / loss at the nearest expiry
+calendar.probability_of_profit()                        # risk-neutral
+calendar.scenarios(spot_moves=[-0.05, 0, 0.05], vol_shifts=[-0.02, 0, 0.05])  # P&L grid
+
+Portfolio.from_strategy(ic)                             # convert an existing strategy
+```
+
+---
+
+### 9. Market Chain Analytics
+
+Volatilities are solved against the forward implied by put-call parity, so no spot or dividend estimate is needed.
+
+```python
+from optipricer import MarketChain
+
+chain = MarketChain(T=30/365, r=0.07, strikes=strikes, call_prices=calls, put_prices=puts,
+                    call_oi=call_oi, put_oi=put_oi)     # open interest is optional
+chain.forward, chain.atm_vol(), chain.expected_move()
+chain.max_pain(), chain.pcr()
+surface = VolatilitySurface.from_chain_data([chain.smile()])   # one entry per expiry
+surface.calendar_arbitrage()                                   # quotes whose total variance falls with expiry
+```
+
+---
+
+### 10. American Options
+
+```python
+from optipricer import american
+
+american.price(S=100, K=110, r=0.05, T=1.0, vol=0.2, option="put")
+american.early_exercise_premium(S=100, K=110, r=0.05, T=1.0, vol=0.2, option="put")
+```
+
+---
+
+## Interactive Charts
+
+Each chart is one HTML file you can open, e-mail or embed. In Jupyter it displays itself.
+
+```python
+from optipricer import viz
+
+viz.explore(calendar).show()                     # opens the browser
+viz.explore(ic, lot_size=75).save("condor.html") # accepts strategies and portfolios
+viz.surface(surface).show()                      # rotatable 3D surface and smiles
+viz.lines(x, {"Bid": bid, "Ask": ask}).show()    # zoomable; built for millions of points
+```
+
+`explore` shows P&L now and at expiry, Greeks across spot, a spot-by-date P&L map and a scenario table. Sliders for spot, date and volatility reprice the position in the browser.
+
+---
+
+## Static Charts
+
+Matplotlib charts for reports and papers (`pip install optipricer[viz]`):
 
 ```python
 import optipricer.viz
@@ -282,17 +375,19 @@ Run the benchmark suite on your machine:
 python benchmarks/benchmark.py
 ```
 
-Example results (v0.2.0, Python 3.11, Windows, modern laptop CPU):
+Example results (v0.4.0, Python 3.13, 4-core Linux cloud VM with AVX2):
 
-| Operation | Pure Python | OptiPricer (C++) | Speedup |
+| Operation | Pure Python | OptiPricer | Speedup |
 | :--- | :--- | :--- | :--- |
-| **100,000 Option Price Evaluations** (cached model object) | ~0.10s | ~0.03s | **~3.4x** |
-| **100,000 Option Price Evaluations** (`optipricer.price` facade) | ~0.10s | ~0.19s | ~0.5x |
-| **10,000 Implied Volatility Solves** | ~0.06s | ~0.02s | **~3.4x** |
+| **Price**, one call | 457 ns | 391 ns | 1.2x |
+| **Price**, array of 1M | | 5.1 ns each | **~90x** |
+| **Implied volatility**, one call | 3,007 ns | 1,285 ns | 2.3x |
+| **Implied volatility**, array of 1M | | 19 ns each | **~155x** |
+| **All 12 Greeks**, array of 1M | | 9 ns each | |
+| **Four-leg P&L grid**, 1000 x 1000 | | 31 ms in total | |
+| **American option**, 500 steps | | 113 µs | |
 
-### Key takeaways:
-1. Reuse a `BlackScholesModel` object in tight loops: it is **~3.4x faster** than pure Python. The one-line `optipricer.price` facade creates a new C++ object on every call, so it is convenient but slower in loops.
-2. Iterative solvers such as implied volatility run their whole loop in native code, giving a **~3.4x speedup**.
+A single call is dominated by the cost of crossing from Python to C++. To get the speed of the C++ core, pass arrays to `optipricer.batch` or `Portfolio` rather than looping.
 
 ---
 
@@ -301,21 +396,21 @@ Example results (v0.2.0, Python 3.11, Windows, modern laptop CPU):
 ```
 OptiPricer/
 ├── include/optipricer/      # C++ header-only library
-│   ├── models.hpp            # Black-Scholes model + IV solver
-│   ├── greeks.hpp            # First & second-order Greeks calculator
-│   ├── strategies.hpp        # Strategy composition engine
-│   └── utils.hpp             # Math utilities (norm_cdf, norm_pdf)
-├── src/
-│   └── python_bindings.cpp   # Pybind11 bindings
+│   ├── kernel.hpp            # Black-Scholes formulas and IV solver (the reference)
+│   ├── simd.hpp              # Block (SIMD) versions of the kernels
+│   ├── american.hpp          # Binomial tree for American options
+│   ├── models.hpp, greeks.hpp, strategies.hpp   # Object API
+│   └── validation.hpp, utils.hpp
+├── src/bindings/             # Pybind11 bindings, one file per submodule
 ├── optipricer/               # Python package
-│   ├── __init__.py           # Facade API (price, greeks, implied_vol)
-│   ├── models.py             # C++ model wrappers
-│   ├── strategies.py         # Python-extended strategies (Spreads, Condors)
-│   ├── chain.py              # Option chain builder
-│   ├── surface.py            # Volatility surface interpolation
-│   ├── viz.py                # Visualization helpers
-│   ├── nse.py                # NSE-specific utilities
-│   └── _core.pyi             # Type stubs for IDE autocompletion
+│   ├── api.py                # price, greeks, implied_vol
+│   ├── batch.py              # The same for arrays
+│   ├── portfolio.py          # Multi-expiry, multi-volatility portfolios
+│   ├── strategies.py         # Named strategies and payoff analytics
+│   ├── market.py             # Analytics on quoted chains
+│   ├── chain.py, surface.py, american.py, nse.py, models.py
+│   ├── viz/                  # interactive.py (HTML), static.py (matplotlib), assets/ (JS, CSS)
+│   └── _core.pyi             # Type stubs for the C++ module
 ├── tests/python/             # Pytest test suite
 ├── benchmarks/               # Performance benchmarks
 ├── examples/                 # Usage examples and notebooks

@@ -40,3 +40,6 @@ htmlcov/
 wheelhouse/
 .agents/
 graphify-out/
+
+# Generated charts
+examples/*.html

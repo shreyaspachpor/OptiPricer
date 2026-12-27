@@ -1,46 +1,50 @@
+"""Static matplotlib charts."""
+
+import numpy as np
+
+from .. import batch
+from ..strategies import OptionType, PositionType, payoff_analytics
+
 def _fmt(x):
     """Compact number format for chart labels."""
     return f"{x:,.0f}" if abs(x) >= 1000 else f"{x:,.2f}"
 
 
+def _pyplot():
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError:
+        raise ImportError(
+            "matplotlib is required for static charts.\n"
+            "Install it with: pip install optipricer[viz]\n"
+            "The charts in optipricer.viz.interactive do not need it."
+        ) from None
+    return plt
+
+
 def _strategy_value_at(strategy, S, T_rem):
     """
-    Mark-to-market value of a strategy at underlying price S with T_rem years
-    left, repricing every leg with the library's BlackScholesModel (long =
-    +value * qty, short = -value * qty). Legs with T_rem <= 0 (or S <= 0) use
-    intrinsic value. Volatility, rate and dividend yield are the strategy's.
+    Mark-to-market value of a strategy at underlying price(s) S with T_rem years
+    left. Expired legs use intrinsic value; volatility, rate and dividend yield
+    are the strategy's.
     """
-    from .models import BlackScholesModel
-    from ._core.strategies import OptionType, PositionType
-
-    sigma = strategy.get_volatility()
-    r = strategy.get_risk_free_rate()
-    q = strategy.get_dividend_yield()
     total = 0.0
     for pos in strategy.get_positions():
-        is_call = pos.option_type == OptionType.CALL
-        if T_rem <= 0.0 or S <= 0.0:
-            value = max(S - pos.strike, 0.0) if is_call else max(pos.strike - S, 0.0)
-        else:
-            model = BlackScholesModel(
-                strike_price=pos.strike,
-                volatility=sigma,
-                risk_free_rate=r,
-                time_to_maturity=T_rem,
-                underlying_price=S,
-                dividend_yield=q,
-            )
-            value = model.call_price() if is_call else model.put_price()
-        sign = 1.0 if pos.position_type == PositionType.LONG else -1.0
-        total += sign * value * pos.quantity
+        total = total + (1.0 if pos.position_type == PositionType.LONG else -1.0) * pos.quantity * batch.price(
+            S,
+            pos.strike,
+            strategy.get_risk_free_rate(),
+            max(T_rem, 0.0),
+            strategy.get_volatility(),
+            strategy.get_dividend_yield(),
+            "call" if pos.option_type == OptionType.CALL else "put",
+        )
     return total
 
 
 def _default_range(strategy, analytics, range_sigmas):
     """Range covering strikes, spot and finite breakevens, padded by
     range_sigmas * S * sigma * sqrt(T) (at least 25% of the covered span)."""
-    import numpy as np
-
     strikes = [p.strike for p in strategy.get_positions()]
     spot = analytics["spot"]
     pts = strikes + [spot] + list(analytics["breakevens"])
@@ -87,16 +91,7 @@ def plot_payoff(
     Returns:
         matplotlib.figure.Figure
     """
-    try:
-        import matplotlib.pyplot as plt
-        import numpy as np
-    except ImportError:
-        raise ImportError(
-            "The 'matplotlib' and 'numpy' libraries are required for plotting.\n"
-            "Install them using: pip install matplotlib numpy\n"
-            "Or install with viz dependencies: pip install optipricer[viz]"
-        )
-    from .strategies import payoff_analytics
+    plt = _pyplot()
 
     positions = strategy.get_positions()
     if not positions:
@@ -116,7 +111,7 @@ def plot_payoff(
         xs = np.array(underlying_range, dtype=float)
 
     entry_cost = info["net_premium"]
-    payoffs = np.array([strategy.payoff_at_expiration(float(s)) for s in xs])
+    payoffs = _strategy_value_at(strategy, xs, 0.0)
     net_profits = payoffs - entry_cost
 
     if ax is None:
@@ -146,7 +141,7 @@ def plot_payoff(
     all_y = [net_profits]
     for label, d, color in curves:
         T_rem = T0 - d / 365.0
-        ys = np.array([_strategy_value_at(strategy, float(s), T_rem) for s in xs]) - entry_cost
+        ys = _strategy_value_at(strategy, xs, T_rem) - entry_cost
         all_y.append(ys)
         ax.plot(xs, ys, color=color, linewidth=1.8, label=label, zorder=3,
                 linestyle="-" if d == 0 else "-.")
@@ -252,24 +247,14 @@ def plot_greek_sensitivity(
     For example, Call Delta vs. Underlying Price, or Vega vs. Volatility.
 
     Parameters:
-        greek_name (str): One of 'delta', 'gamma', 'vega', 'theta', 'rho'
+        greek_name (str): One of 'delta', 'gamma', 'vega', 'theta', 'rho', 'vanna', 'volga', 'charm'
         variable_name (str): One of 'underlying_price', 'volatility', 'time_to_maturity' (the variable on the X-axis)
         variable_range (iterable): Values of the variable to plot on the X-axis
         S, K, r, T, vol, q: Reference Black-Scholes parameters
         option_type (str): 'call' or 'put' (for Delta, Theta, Rho which depend on option type)
         title (str, optional): Custom title
     """
-    try:
-        import matplotlib.pyplot as plt
-        import numpy as np
-    except ImportError:
-        raise ImportError(
-            "The 'matplotlib' and 'numpy' libraries are required for plotting.\n"
-            "Install them using: pip install matplotlib numpy\n"
-            "Or install with viz dependencies: pip install optipricer[viz]"
-        )
-
-    from .models import BlackScholesModel, GreeksCalculator
+    plt = _pyplot()
 
     greek = greek_name.lower().strip()
     var = variable_name.lower().strip()
@@ -282,38 +267,17 @@ def plot_greek_sensitivity(
         )
     if opt not in ("call", "put"):
         raise ValueError(f"Invalid option_type: {option_type!r}. Must be 'call' or 'put'.")
+    if greek not in ("delta", "gamma", "vega", "theta", "rho", "vanna", "volga", "charm"):
+        raise ValueError(f"Unknown Greek: {greek_name}")
 
-    x_vals = np.array(variable_range)
-    y_vals = []
-
-    for val in x_vals:
-        # Construct model with the updated variable value
-        curr_S = val if var == "underlying_price" else S
-        curr_vol = val if var == "volatility" else vol
-        curr_T = val if var == "time_to_maturity" else T
-
-        model = BlackScholesModel(
-            strike_price=K,
-            volatility=curr_vol,
-            risk_free_rate=r,
-            time_to_maturity=curr_T,
-            underlying_price=curr_S,
-            dividend_yield=q,
-        )
-        calc = GreeksCalculator(model)
-
-        if greek == "delta":
-            y_vals.append(calc.call_delta() if opt == "call" else calc.put_delta())
-        elif greek == "gamma":
-            y_vals.append(calc.gamma())
-        elif greek == "vega":
-            y_vals.append(calc.vega())
-        elif greek == "theta":
-            y_vals.append(calc.call_theta() if opt == "call" else calc.put_theta())
-        elif greek == "rho":
-            y_vals.append(calc.call_rho() if opt == "call" else calc.put_rho())
-        else:
-            raise ValueError(f"Unknown Greek: {greek_name}")
+    x_vals = np.array(variable_range, dtype=float)
+    inputs = {"underlying_price": S, "volatility": vol, "time_to_maturity": T, var: x_vals}
+    values = batch.greeks(
+        inputs["underlying_price"], K, r, inputs["time_to_maturity"], inputs["volatility"], q
+    )
+    y_vals = values[greek if greek in values else f"{opt}_{greek}"]
+    if np.isnan(y_vals).any():
+        raise ValueError("Invalid model inputs: some points could not be computed.")
 
     plt.figure(figsize=(10, 6))
     plt.plot(
@@ -339,4 +303,69 @@ def plot_greek_sensitivity(
     return plt.gcf()
 
 
-__all__ = ["plot_payoff", "plot_greek_sensitivity"]
+def plot_surface(surface, title=None):
+    """Plot a VolatilitySurface as a 3D mesh. Returns the matplotlib Figure."""
+    plt = _pyplot()
+    strikes_arr = np.array(surface.strikes)
+    expiries_arr = np.array(surface.expiries)
+    S, E = np.meshgrid(strikes_arr, expiries_arr)
+    IV = np.array(surface.iv_matrix) * 100  # Convert to percentage
+
+    fig = plt.figure(figsize=(12, 8))
+    ax = fig.add_subplot(111, projection="3d")
+    surf = ax.plot_surface(
+        S,
+        E * 365,
+        IV,
+        cmap="viridis",
+        alpha=0.85,
+        edgecolor="none",
+        antialiased=True,
+    )
+
+    ax.set_xlabel("Strike Price (K)", fontsize=11, labelpad=12)
+    ax.set_ylabel("Days to Expiry", fontsize=11, labelpad=12)
+    ax.set_zlabel("Implied Volatility (%)", fontsize=11, labelpad=12)
+    ax.set_title(
+        title or "Implied Volatility Surface",
+        fontsize=14,
+        fontweight="bold",
+        pad=20,
+    )
+
+    fig.colorbar(surf, ax=ax, shrink=0.5, aspect=10, label="IV (%)")
+    plt.tight_layout()
+    return fig
+
+
+def plot_smile(surface, expiry_index=0, title=None):
+    """Plot one expiry of a VolatilitySurface. Returns the matplotlib Figure."""
+    plt = _pyplot()
+    strikes, ivs = surface.smile(expiry_index)
+    days = surface.expiries[expiry_index] * 365
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(
+        strikes,
+        [iv * 100 for iv in ivs],
+        "o-",
+        color="#9b59b6",
+        linewidth=2.5,
+        markersize=6,
+        label=f"{days:.0f}-day smile",
+    )
+    plt.title(
+        title or f"Volatility Smile ({days:.0f} DTE)",
+        fontsize=14,
+        fontweight="bold",
+        pad=15,
+    )
+    plt.xlabel("Strike Price (K)", fontsize=11, labelpad=10)
+    plt.ylabel("Implied Volatility (%)", fontsize=11, labelpad=10)
+    plt.grid(True, linestyle=":", alpha=0.6)
+    plt.legend(frameon=True, facecolor="white", edgecolor="none")
+    plt.tight_layout()
+    return plt.gcf()
+
+
+__all__ = ["plot_payoff", "plot_greek_sensitivity", "plot_surface", "plot_smile"]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "optipricer"
-version = "0.3.0"
+version = "0.4.0"
 description = "A comprehensive options pricing and analysis library"
 readme = "README.md"
 license = "MIT"
@@ -31,7 +31,7 @@ classifiers = [
 ]
 requires-python = ">=3.10"
 dependencies = [
-    "numpy>=1.19.0",
+    "numpy>=1.21",
 ]
 
 [project.optional-dependencies]
@@ -41,7 +41,9 @@ dev = [
     "black",
     "isort",
     "flake8",
-    "pybind11>=2.10.0",
+    "pybind11>=2.12",
+    "matplotlib>=3.0.0",
+    "pandas>=1.0.0",
 ]
 viz = [
     "matplotlib>=3.0.0",
@@ -61,10 +63,12 @@ Documentation = "https://github.com/shreyaspachpor/OptiPricer#readme"
 "Bug Reports" = "https://github.com/shreyaspachpor/OptiPricer/issues"
 
 [tool.setuptools]
-packages = ["optipricer"]
+include-package-data = false
+packages = ["optipricer", "optipricer.viz"]
 
 [tool.setuptools.package-data]
 optipricer = ["*.pyi", "py.typed"]
+"optipricer.viz" = ["assets/*"]
 
 
 [tool.pytest.ini_options]

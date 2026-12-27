@@ -5,7 +5,8 @@ Generates a complete options chain (prices, Greeks, IVs) for a set of strikes,
 similar to what a broker terminal displays.
 """
 
-from .models import BlackScholesModel, GreeksCalculator
+from . import batch
+from .models import BlackScholesModel
 
 
 class OptionChain:
@@ -36,6 +37,7 @@ class OptionChain:
         q: float = 0.0,
         iv_map: dict = None,
     ):
+        strikes = [float(k) for k in strikes]
         if not strikes:
             raise ValueError("strikes list must not be empty.")
 
@@ -48,44 +50,6 @@ class OptionChain:
         self.iv_map = iv_map or {}
         self._chain = None  # Lazily computed
 
-    def _get_vol(self, strike: float) -> float:
-        """Get volatility for a specific strike (from iv_map or flat vol)."""
-        return self.iv_map.get(strike, self.vol)
-
-    def _build_row(self, strike: float) -> dict:
-        """Build a single chain row for one strike."""
-        sigma = self._get_vol(strike)
-        model = BlackScholesModel(
-            strike_price=strike,
-            volatility=sigma,
-            risk_free_rate=self.r,
-            time_to_maturity=self.T,
-            underlying_price=self.S,
-            dividend_yield=self.q,
-        )
-        calc = GreeksCalculator(model)
-
-        return {
-            "strike": strike,
-            "iv": sigma,
-            "call_price": model.call_price(),
-            "put_price": model.put_price(),
-            # First-order Greeks
-            "call_delta": calc.call_delta(),
-            "put_delta": calc.put_delta(),
-            "gamma": calc.gamma(),
-            "vega": calc.vega(),
-            "call_theta": calc.call_theta(),
-            "put_theta": calc.put_theta(),
-            "call_rho": calc.call_rho(),
-            "put_rho": calc.put_rho(),
-            # Second-order Greeks
-            "vanna": calc.vanna(),
-            "volga": calc.volga(),
-            "call_charm": calc.call_charm(),
-            "put_charm": calc.put_charm(),
-        }
-
     def build(self) -> list:
         """
         Build the full option chain.
@@ -94,7 +58,20 @@ class OptionChain:
             list[dict]: A list of dictionaries, one per strike, each containing
                         prices and Greeks for both call and put.
         """
-        self._chain = [self._build_row(k) for k in self.strikes]
+        vols = [float(self.iv_map.get(k, self.vol)) for k in self.strikes]
+        # The array kernels report bad inputs as NaN; the model raises instead
+        for strike, vol in zip(self.strikes, vols):
+            BlackScholesModel(strike, vol, self.r, self.T, self.S, self.q)
+
+        market = (self.S, self.strikes, self.r, self.T, vols, self.q)
+        columns = {
+            "strike": self.strikes,
+            "iv": vols,
+            "call_price": batch.price(*market, option="call").tolist(),
+            "put_price": batch.price(*market, option="put").tolist(),
+            **{name: v.tolist() for name, v in batch.greeks(*market).items()},
+        }
+        self._chain = [dict(zip(columns, row)) for row in zip(*columns.values())]
         return self._chain
 
     def to_dict(self) -> list:

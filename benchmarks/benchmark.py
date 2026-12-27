@@ -1,11 +1,11 @@
-import time
-import math
+"""Time OptiPricer against pure Python. Run: python benchmarks/benchmark.py"""
 
-try:
-    import optipricer
-except ImportError:
-    print("Warning: optipricer package is not installed. Please compile/install it first (e.g. `pip install -e .`) to run the benchmark.")
-    optipricer = None
+import math
+import time
+
+import numpy as np
+
+import optipricer as op
 
 # --- Pure Python Implementation for Comparison ---
 
@@ -85,87 +85,57 @@ def py_implied_vol(market_price, S, K, r, T, q=0.0, is_call=True, tol=1e-6, max_
             
     return sigma
 
-# --- Main Benchmark Suite ---
+# --- Benchmarks ---
 
-def run_benchmarks():
-    print("=" * 70)
-    print("             OPTIPRICER PERFORMANCE BENCHMARK            ")
-    print("=" * 70)
-    
+def best(func, calls=1, repeat=5):
+    """Seconds per call: the fastest of several runs."""
+    times = []
+    for _ in range(repeat):
+        t0 = time.perf_counter()
+        for _ in range(calls):
+            func()
+        times.append(time.perf_counter() - t0)
+    return min(times) / calls
+
+
+def show(name, seconds, items=1, baseline=None):
+    each = seconds / items
+    speedup = f"{baseline / each:8.1f}x" if baseline else " " * 9
+    print(f"{name:<44}{seconds * 1e6:>14,.2f} us{each * 1e9:>12,.1f} ns/item{speedup}")
+    return each
+
+
+def main():
     S, K, r, T, vol, q = 100.0, 95.0, 0.05, 0.5, 0.25, 0.02
-    market_call_price = 9.87
-    
-    N_pricing = 100000
-    N_iv = 10000
-    
-    # --- 1. Pure Python Pricing ---
-    t0 = time.perf_counter()
-    for _ in range(N_pricing):
-        _ = py_bs_price(S, K, r, T, vol, q, is_call=True)
-    t_py_pricing = time.perf_counter() - t0
-    
-    # --- 2. C++ Pricing: Facade (Instantiates Model every call) ---
-    t_cpp_facade = float('nan')
-    if optipricer:
-        t0 = time.perf_counter()
-        for _ in range(N_pricing):
-            _ = optipricer.price(S, K, r, T, vol, q, option='call')
-        t_cpp_facade = time.perf_counter() - t0
-        
-    # --- 3. C++ Pricing: OO-Style (Single Instantiation, Method Calls) ---
-    t_cpp_oo = float('nan')
-    if optipricer:
-        model = optipricer.models.BlackScholesModel(strike_price=K, volatility=vol, risk_free_rate=r, time_to_maturity=T, underlying_price=S, dividend_yield=q)
-        t0 = time.perf_counter()
-        for _ in range(N_pricing):
-            _ = model.call_price()
-        t_cpp_oo = time.perf_counter() - t0
+    quote = 9.87
+    n = 1_000_000
+    spots = np.linspace(50, 150, n)
+    quotes = op.batch.price(spots, 100, r, T, vol, q)
+    condor = op.Portfolio.from_strategy(op.strategies.IronCondor(S, vol, r, T, 80, 90, 110, 120, q=q))
+    axis = np.linspace(70, 130, 1000)
 
-    # --- 4. Pure Python IV Solver ---
-    t0 = time.perf_counter()
-    for _ in range(N_iv):
-        _ = py_implied_vol(market_call_price, S, K, r, T, q, is_call=True)
-    t_py_iv = time.perf_counter() - t0
-    
-    # --- 5. C++ IV Solver (Direct call to Newton-Raphson/Bisection engine) ---
-    t_cpp_iv = float('nan')
-    if optipricer:
-        t0 = time.perf_counter()
-        for _ in range(N_iv):
-            _ = optipricer.implied_vol(market_call_price, S, K, r, T, q, option='call')
-        t_cpp_iv = time.perf_counter() - t0
+    print("Price")
+    base = show("  pure Python", best(lambda: py_bs_price(S, K, r, T, vol, q), 20000))
+    show("  optipricer.price", best(lambda: op.price(S, K, r, T, vol, q), 20000), 1, base)
+    show("  batch.price, 1M spots", best(lambda: op.batch.price(spots, 100, r, T, vol, q)), n, base)
 
-    # Print results
-    print("\n" + "=" * 70)
-    print(f"{'Pricing Method (100K iterations)':<32} | {'Time (sec)':<12} | {'Comparison':<16}")
-    print("-" * 70)
-    print(f"{'Pure Python Function':<32} | {t_py_pricing:.4f}s      | Base (1.0x)")
-    if optipricer:
-        speed_facade = t_py_pricing / t_cpp_facade
-        speed_oo = t_py_pricing / t_cpp_oo
-        print(f"{'C++ Facade API (w/ object creation)':<32} | {t_cpp_facade:.4f}s      | {speed_facade:.2f}x speed")
-        print(f"{'C++ OO Method (cached object)':<32} | {t_cpp_oo:.4f}s      | {speed_oo:.2f}x speed (Fastest)")
-    else:
-        print(f"{'C++ Facade API (w/ object creation)':<32} | N/A          | N/A")
-        print(f"{'C++ OO Method (cached object)':<32} | N/A          | N/A")
-        
-    print("\n" + "=" * 70)
-    print(f"{'Implied Volatility Solver (10K solves)':<32} | {'Time (sec)':<12} | {'Speedup':<16}")
-    print("-" * 70)
-    print(f"{'Pure Python Solver':<32} | {t_py_iv:.4f}s      | Base (1.0x)")
-    if optipricer:
-        speed_iv = t_py_iv / t_cpp_iv
-        print(f"{'C++ Solver Engine':<32} | {t_cpp_iv:.4f}s      | {speed_iv:.2f}x speed")
-    else:
-        print(f"{'C++ Solver Engine':<32} | N/A          | N/A")
-        
-    print("=" * 70)
-    print("Interpretation:")
-    print("1. For simple calculations, C++ Method with a cached object is ~3x faster")
-    print("   than pure Python, but facade pricing has pybind11 object instantiation overhead.")
-    print("2. For iterative numerical routines (like IV solving), C++ outperforms")
-    print("   pure Python significantly because the loop runs fully inside C++ compiled code.")
-    print("=" * 70)
+    print("Implied volatility")
+    base = show("  pure Python", best(lambda: py_implied_vol(quote, S, K, r, T, q), 2000))
+    show("  optipricer.implied_vol", best(lambda: op.implied_vol(quote, S, K, r, T, q), 5000), 1, base)
+    show("  batch.implied_vol, 1M quotes", best(lambda: op.batch.implied_vol(quotes, spots, 100, r, T, q)), n, base)
 
-if __name__ == '__main__':
-    run_benchmarks()
+    print("Greeks (all 12)")
+    show("  optipricer.greeks", best(lambda: op.greeks(S, K, r, T, vol, q), 5000))
+    show("  batch.greeks, 1M spots", best(lambda: op.batch.greeks(spots, 100, r, T, vol, q)), n)
+
+    print("Four-leg portfolio")
+    show("  Portfolio.value", best(condor.value, 2000))
+    show("  Portfolio.pnl, 1000 x 1000 grid",
+         best(lambda: condor.pnl(axis[:, None], 0, np.linspace(-0.05, 0.05, 1000)), repeat=3), n)
+
+    print("American put (500 steps)")
+    show("  american.price", best(lambda: op.american.price(S, K, r, T, vol, q, "put"), 100))
+
+
+if __name__ == "__main__":
+    main()
