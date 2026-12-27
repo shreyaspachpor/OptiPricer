@@ -1,5 +1,8 @@
-import os
+from pathlib import Path
+
 import optipricer
+
+OUT = Path(__file__).resolve().parent
 
 def main():
     print("=" * 60)
@@ -60,9 +63,6 @@ def main():
     try:
         import matplotlib.pyplot as plt
         
-        # Save plots under examples directory
-        os.makedirs("examples", exist_ok=True)
-        
         # Plot 1: Volatility Smile
         plt.figure(figsize=(9, 5.5))
         plt.plot(strikes, [v * 100 for v in ivs], marker='o', color='#8e44ad', linewidth=2.5, markersize=8)
@@ -75,7 +75,7 @@ def main():
         plt.axvline(S, color='#f39c12', linestyle='--', label=f'NIFTY Spot (₹{S:,.0f})')
         plt.legend(frameon=True, facecolor='white', edgecolor='none')
         
-        smile_path = "examples/volatility_smile.png"
+        smile_path = OUT / "volatility_smile.png"
         plt.savefig(smile_path, dpi=150)
         print(f"\n[Success] Volatility Smile plot saved to: {smile_path}")
         plt.close()
@@ -112,6 +112,10 @@ def main():
         print(f"Max Profit (at expiry): INR {max_profit:.2f}")
         print(f"Portfolio Delta: {ic.total_delta():.4f}")
         
+        # Interactive version: open the file in any browser
+        html_path = optipricer.viz.explore(ic, lot_size=lot_size).save(OUT / "iron_condor.html")
+        print(f"[Success] Interactive explorer saved to: {html_path}")
+
         # Plot 2: Payoff Profile
         # Evaluate over a range of NIFTY index values
         nifty_range = range(20800, 22200, 5)
@@ -123,7 +127,7 @@ def main():
             title="NIFTY Iron Condor Expiration Payoff (Lot Size=50)"
         )
         
-        payoff_path = "examples/iron_condor_payoff.png"
+        payoff_path = OUT / "iron_condor_payoff.png"
         plt.savefig(payoff_path, dpi=150)
         print(f"[Success] Iron Condor Payoff plot saved to: {payoff_path}")
         plt.close()

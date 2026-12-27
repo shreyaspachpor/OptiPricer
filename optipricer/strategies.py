@@ -1,5 +1,4 @@
-import math
-
+from ._payoff import piecewise_linear_analytics
 from ._core.strategies import (
     OptionType,
     PositionType,
@@ -111,15 +110,130 @@ class IronCondor(OptionsStrategy):
             OptionType.CALL, PositionType.LONG, quantity, call_strike_long
         )
 
+
+class BearCallSpread(OptionsStrategy):
+    """
+    Bear Call Spread: Short Call at lower strike, Long Call at higher strike.
+    A credit spread that profits if the underlying stays below the short strike.
+    """
+
+    def __init__(
+        self,
+        S: float,
+        sigma: float,
+        r: float,
+        T: float,
+        strike_short: float,
+        strike_long: float,
+        quantity: float = 1.0,
+        q: float = 0.0,
+    ):
+        if strike_short >= strike_long:
+            raise ValueError(
+                f"Short strike ({strike_short}) must be less than long strike ({strike_long}) for a Bear Call Spread."
+            )
+
+        super().__init__(S, sigma, r, T, "Bear Call Spread", q)
+        self.add_position(OptionType.CALL, PositionType.SHORT, quantity, strike_short)
+        self.add_position(OptionType.CALL, PositionType.LONG, quantity, strike_long)
+
+
+class BullPutSpread(OptionsStrategy):
+    """
+    Bull Put Spread: Short Put at higher strike, Long Put at lower strike.
+    A credit spread that profits if the underlying stays above the short strike.
+    """
+
+    def __init__(
+        self,
+        S: float,
+        sigma: float,
+        r: float,
+        T: float,
+        strike_short: float,
+        strike_long: float,
+        quantity: float = 1.0,
+        q: float = 0.0,
+    ):
+        if strike_short <= strike_long:
+            raise ValueError(
+                f"Short strike ({strike_short}) must be greater than long strike ({strike_long}) for a Bull Put Spread."
+            )
+
+        super().__init__(S, sigma, r, T, "Bull Put Spread", q)
+        self.add_position(OptionType.PUT, PositionType.SHORT, quantity, strike_short)
+        self.add_position(OptionType.PUT, PositionType.LONG, quantity, strike_long)
+
+
+class IronButterfly(OptionsStrategy):
+    """
+    Iron Butterfly: Short Straddle at the body, Long Put and Long Call wings.
+    Profits when the underlying pins near the body strike.
+    """
+
+    def __init__(
+        self,
+        S: float,
+        sigma: float,
+        r: float,
+        T: float,
+        put_strike_long: float,
+        body_strike: float,
+        call_strike_long: float,
+        quantity: float = 1.0,
+        q: float = 0.0,
+    ):
+        if not (put_strike_long < body_strike < call_strike_long):
+            raise ValueError(
+                f"Iron Butterfly strikes must satisfy put_strike_long ({put_strike_long}) < "
+                f"body_strike ({body_strike}) < call_strike_long ({call_strike_long})."
+            )
+
+        super().__init__(S, sigma, r, T, "Iron Butterfly", q)
+        self.add_position(OptionType.PUT, PositionType.LONG, quantity, put_strike_long)
+        self.add_position(OptionType.PUT, PositionType.SHORT, quantity, body_strike)
+        self.add_position(OptionType.CALL, PositionType.SHORT, quantity, body_strike)
+        self.add_position(OptionType.CALL, PositionType.LONG, quantity, call_strike_long)
+
+
+class LongCallButterfly(OptionsStrategy):
+    """
+    Long Call Butterfly: Long Call at each wing, two Short Calls at the body.
+    A low-cost debit position that profits when the underlying pins at the body.
+    """
+
+    def __init__(
+        self,
+        S: float,
+        sigma: float,
+        r: float,
+        T: float,
+        lower_strike: float,
+        body_strike: float,
+        upper_strike: float,
+        quantity: float = 1.0,
+        q: float = 0.0,
+    ):
+        if not (lower_strike < body_strike < upper_strike):
+            raise ValueError(
+                f"Butterfly strikes must satisfy lower_strike ({lower_strike}) < "
+                f"body_strike ({body_strike}) < upper_strike ({upper_strike})."
+            )
+
+        super().__init__(S, sigma, r, T, "Long Call Butterfly", q)
+        self.add_position(OptionType.CALL, PositionType.LONG, quantity, lower_strike)
+        self.add_position(OptionType.CALL, PositionType.SHORT, 2 * quantity, body_strike)
+        self.add_position(OptionType.CALL, PositionType.LONG, quantity, upper_strike)
+
+
 def payoff_analytics(strategy) -> dict:
     """
     Exact expiry payoff analytics of an options strategy.
 
     The expiry P&L, ``payoff_at_expiration(S_T) - total_value()``, is piecewise
     linear in S_T with kinks only at the strikes, so everything is computed
-    from the kink values (S_T = 0 and each strike) and the slope beyond the
-    highest strike -- no sampling grid. The price cannot go below 0, so the
-    downside is always bounded.
+    from the kink values, not a sampling grid. The price cannot go below 0, so
+    the downside is always bounded.
 
     Sign convention: ``net_premium`` is ``total_value()``; positive means a net
     debit paid, negative a net credit received. P&L is quoted relative to it.
@@ -129,65 +243,22 @@ def payoff_analytics(strategy) -> dict:
         max_profit (float; math.inf if unbounded), max_loss (float, <= 0 for a
         loss; -math.inf if unbounded) and spot (float).
     """
-    positions = list(strategy.get_positions())
+    positions = strategy.get_positions()
     if not positions:
         raise ValueError("Strategy has no positions to analyse.")
 
     premium = strategy.total_value()
-    strikes = sorted({p.strike for p in positions})
-    xs = [0.0] + strikes
-
-    def pnl(s):
-        return strategy.payoff_at_expiration(s) - premium
-
-    ys = [pnl(x) for x in xs]
-
-    # Slope of the payoff beyond the highest strike: net long calls.
-    slope = 0.0
-    for p in positions:
-        if p.option_type == OptionType.CALL:
-            sign = 1.0 if p.position_type == PositionType.LONG else -1.0
-            slope += sign * p.quantity
-    scale = max(1.0, max(abs(y) for y in ys), abs(premium))
-    eps = 1e-9 * scale
-    unbounded_up = slope > 1e-12
-    unbounded_down = slope < -1e-12
-
-    max_profit = math.inf if unbounded_up else max(ys)
-    max_loss = -math.inf if unbounded_down else min(ys)
-
-    roots = []
-    for i in range(len(xs) - 1):
-        x0, x1, y0, y1 = xs[i], xs[i + 1], ys[i], ys[i + 1]
-        if abs(y0) <= eps and abs(y1) <= eps:
-            continue  # flat at zero: not a crossing
-        if abs(y1) <= eps:
-            continue  # reported as the kink root of the next segment/ray
-        if abs(y0) <= eps:
-            if x0 > 0:
-                roots.append(x0)
-            continue
-        if y0 * y1 < 0:
-            roots.append(x0 + (x1 - x0) * (-y0) / (y1 - y0))
-    last_x, last_y = xs[-1], ys[-1]
-    if abs(last_y) <= eps:
-        if abs(slope) > 1e-12 or abs(ys[-2]) > eps:
-            roots.append(last_x)
-    elif slope != 0.0:
-        r = last_x - last_y / slope
-        if r > last_x:
-            roots.append(r)
-
-    breakevens = []
-    for r in sorted(roots):
-        if not breakevens or abs(r - breakevens[-1]) > 1e-9 * max(1.0, abs(r)):
-            breakevens.append(float(r))
-
+    # Beyond the highest strike only the net long calls still move
+    slope = sum(
+        p.quantity if p.position_type == PositionType.LONG else -p.quantity
+        for p in positions
+        if p.option_type == OptionType.CALL
+    )
+    xs = [0.0] + sorted({p.strike for p in positions})
+    ys = [strategy.payoff_at_expiration(x) - premium for x in xs]
     return {
         "net_premium": float(premium),
-        "breakevens": breakevens,
-        "max_profit": float(max_profit),
-        "max_loss": float(max_loss),
+        **piecewise_linear_analytics(xs, ys, slope, premium),
         "spot": float(strategy.get_underlying_price()),
     }
 
@@ -211,6 +282,10 @@ __all__ = [
     "ShortStrangle",
     "BullCallSpread",
     "BearPutSpread",
+    "BearCallSpread",
+    "BullPutSpread",
     "IronCondor",
+    "IronButterfly",
+    "LongCallButterfly",
     "payoff_analytics",
 ]

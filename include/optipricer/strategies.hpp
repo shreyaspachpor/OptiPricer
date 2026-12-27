@@ -1,11 +1,12 @@
 #ifndef OPTIPRICER_STRATEGIES_HPP
 #define OPTIPRICER_STRATEGIES_HPP
 
-#include "models.hpp"
-#include "greeks.hpp"
-#include <vector>
-#include <string>
+#include <algorithm>
 #include <stdexcept>
+#include <string>
+#include <vector>
+#include "kernel.hpp"
+#include "validation.hpp"
 
 namespace optipricer {
 namespace strategies {
@@ -34,194 +35,72 @@ protected:
     double dividend_yield;
     std::string strategy_name;
 
-    void validate_inputs() const {
-        if (underlying_price <= 0.0) {
-            throw std::invalid_argument("Underlying price must be positive, got: " + std::to_string(underlying_price));
+    /// Sum of f(position) over the legs, signed by long / short and weighted by quantity.
+    template <typename F>
+    double sum_legs(F f) const {
+        double total = 0.0;
+        for (const auto& pos : positions) {
+            const double sign = (pos.position_type == PositionType::LONG) ? 1.0 : -1.0;
+            total += sign * pos.quantity * f(pos);
         }
-        if (volatility < 0.0) {
-            throw std::invalid_argument("Volatility must be non-negative, got: " + std::to_string(volatility));
-        }
-        if (volatility > 50.0) {
-            throw std::invalid_argument("Volatility seems unreasonably high (>5000%), got: " + std::to_string(volatility));
-        }
-        if (time_to_maturity <= 0.0) {
-            throw std::invalid_argument("Time to maturity must be positive, got: " + std::to_string(time_to_maturity));
-        }
-        if (time_to_maturity > 100.0) {
-            throw std::invalid_argument("Time to maturity seems unreasonably high (>100 years), got: " + std::to_string(time_to_maturity));
-        }
-        if (dividend_yield < 0.0) {
-            throw std::invalid_argument("Dividend yield must be non-negative, got: " + std::to_string(dividend_yield));
-        }
-        if (dividend_yield > 10.0) {
-            throw std::invalid_argument("Dividend yield seems unreasonably high (>1000%), got: " + std::to_string(dividend_yield));
-        }
-        if (std::isnan(underlying_price) || std::isnan(volatility) || std::isnan(risk_free_rate) || std::isnan(time_to_maturity) || std::isnan(dividend_yield)) {
-            throw std::invalid_argument("Input parameters cannot be NaN");
-        }
-        if (std::isinf(underlying_price) || std::isinf(volatility) || std::isinf(risk_free_rate) || std::isinf(time_to_maturity) || std::isinf(dividend_yield)) {
-            throw std::invalid_argument("Input parameters cannot be infinite");
-        }
+        return total;
+    }
+
+    /// Portfolio Greek: picks the call or the put member of kernel::Greeks per leg.
+    double sum_greek(double kernel::Greeks::*call, double kernel::Greeks::*put) const {
+        return sum_legs([&](const Position& pos) {
+            const kernel::Greeks g = kernel::greeks(underlying_price, pos.strike, risk_free_rate,
+                                                    time_to_maturity, volatility, dividend_yield);
+            return g.*(pos.option_type == OptionType::CALL ? call : put);
+        });
     }
 
 public:
     OptionsStrategy(double S, double sigma, double r, double T, const std::string& name, double q = 0.0)
         : underlying_price(S), volatility(sigma), risk_free_rate(r),
           time_to_maturity(T), dividend_yield(q), strategy_name(name) {
-        validate_inputs();
+        validation::require_market(S, sigma, r, T, q);
     }
 
     virtual ~OptionsStrategy() = default;
 
 
     void add_position(OptionType opt_type, PositionType pos_type, double qty, double strike) {
-        if (strike <= 0.0) {
-            throw std::invalid_argument("Strike price must be positive, got: " + std::to_string(strike));
-        }
+        validation::require_strike(strike);
         if (qty <= 0.0) {
-            throw std::invalid_argument("Quantity must be positive, got: " + std::to_string(qty));
+            validation::fail("Quantity must be positive", qty);
         }
-        if (std::isnan(strike) || std::isnan(qty)) {
-            throw std::invalid_argument("Position parameters cannot be NaN");
-        }
-        if (std::isinf(strike) || std::isinf(qty)) {
-            throw std::invalid_argument("Position parameters cannot be infinite");
-        }
+        validation::require_finite({strike, qty}, "Position parameters");
         positions.emplace_back(opt_type, pos_type, qty, strike);
     }
 
 
     double total_value() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            double value = (pos.option_type == OptionType::CALL) 
-                         ? model.call_price() 
-                         : model.put_price();
-            total += (pos.position_type == PositionType::LONG) ? value * pos.quantity
-                                                               : -value * pos.quantity;
-        }
-        return total;
+        return sum_legs([&](const Position& pos) {
+            return kernel::price(underlying_price, pos.strike, risk_free_rate, time_to_maturity,
+                                 volatility, dividend_yield, pos.option_type == OptionType::CALL);
+        });
     }
 
-    // Total Greeks (Delta example, similar for Gamma, Vega, Theta)
-    double total_delta() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double delta = (pos.option_type == OptionType::CALL) ? greeks.call_delta() : greeks.put_delta();
-            total += (pos.position_type == PositionType::LONG) ? delta * pos.quantity : -delta * pos.quantity;
-        }
-        return total;
-    }
+    double total_delta() const { return sum_greek(&kernel::Greeks::call_delta, &kernel::Greeks::put_delta); }
+    double total_gamma() const { return sum_greek(&kernel::Greeks::gamma, &kernel::Greeks::gamma); }
+    double total_vega() const { return sum_greek(&kernel::Greeks::vega, &kernel::Greeks::vega); }
+    double total_theta() const { return sum_greek(&kernel::Greeks::call_theta, &kernel::Greeks::put_theta); }
+    double total_rho() const { return sum_greek(&kernel::Greeks::call_rho, &kernel::Greeks::put_rho); }
+    double total_vanna() const { return sum_greek(&kernel::Greeks::vanna, &kernel::Greeks::vanna); }
+    double total_volga() const { return sum_greek(&kernel::Greeks::volga, &kernel::Greeks::volga); }
+    double total_charm() const { return sum_greek(&kernel::Greeks::call_charm, &kernel::Greeks::put_charm); }
 
-    double total_gamma() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double g = greeks.gamma();
-            total += (pos.position_type == PositionType::LONG) ? g * pos.quantity : -g * pos.quantity;
-        }
-        return total;
-    }
-
-    double total_vega() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double v = greeks.vega();
-            total += (pos.position_type == PositionType::LONG) ? v * pos.quantity : -v * pos.quantity;
-        }
-        return total;
-    }
-
-    double total_theta() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double theta = (pos.option_type == OptionType::CALL) ? greeks.call_theta() : greeks.put_theta();
-            total += (pos.position_type == PositionType::LONG) ? theta * pos.quantity : -theta * pos.quantity;
-        }
-        return total;
-    }
-
-    double total_rho() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double rho = (pos.option_type == OptionType::CALL) ? greeks.call_rho() : greeks.put_rho();
-            total += (pos.position_type == PositionType::LONG) ? rho * pos.quantity : -rho * pos.quantity;
-        }
-        return total;
-    }
-
-    double total_vanna() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double v = greeks.vanna();
-            total += (pos.position_type == PositionType::LONG) ? v * pos.quantity : -v * pos.quantity;
-        }
-        return total;
-    }
-
-    double total_volga() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double v = greeks.volga();
-            total += (pos.position_type == PositionType::LONG) ? v * pos.quantity : -v * pos.quantity;
-        }
-        return total;
-    }
-
-    double total_charm() const {
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            models::BlackScholesModel model(pos.strike, volatility, risk_free_rate,
-                                           time_to_maturity, underlying_price, dividend_yield);
-            models::GreeksCalculator greeks(model);
-            double c = (pos.option_type == OptionType::CALL) ? greeks.call_charm() : greeks.put_charm();
-            total += (pos.position_type == PositionType::LONG) ? c * pos.quantity : -c * pos.quantity;
-        }
-        return total;
-    }
-
-    // Payoff at expiration
+    /// Gross payoff at expiration (premium not deducted).
     double payoff_at_expiration(double S_T) const {
         if (S_T < 0.0) {
-            throw std::invalid_argument("Stock price at expiration must be non-negative, got: " + std::to_string(S_T));
+            validation::fail("Stock price at expiration must be non-negative", S_T);
         }
-        if (std::isnan(S_T)) {
-            throw std::invalid_argument("Stock price at expiration cannot be NaN");
-        }
-        if (std::isinf(S_T)) {
-            throw std::invalid_argument("Stock price at expiration cannot be infinite");
-        }
-        double total = 0.0;
-        for (const auto& pos : positions) {
-            double intrinsic = (pos.option_type == OptionType::CALL) 
-                             ? std::max(S_T - pos.strike, 0.0) 
-                             : std::max(pos.strike - S_T, 0.0);
-            total += (pos.position_type == PositionType::LONG) ? intrinsic * pos.quantity
-                                                               : -intrinsic * pos.quantity;
-        }
-        return total;
+        validation::require_finite({S_T}, "Stock price at expiration");
+        return sum_legs([&](const Position& pos) {
+            const double moneyness = S_T - pos.strike;
+            return std::max(pos.option_type == OptionType::CALL ? moneyness : -moneyness, 0.0);
+        });
     }
 
     const std::vector<Position>& get_positions() const { return positions; }
