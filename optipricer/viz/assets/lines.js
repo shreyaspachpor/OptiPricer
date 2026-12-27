@@ -18,9 +18,9 @@
     xFormat: (x) => (D.xLabel ? D.xLabel + " " : "") + num(x, xDigits),
     yFormat: (v) => num(v),
   });
-  const toggles = series.length < 2 ? "" : el("div", { className: "row", style: { gap: "6px" } }, ...series.map((s) =>
-    el("button", {
-      type: "button", "aria-pressed": "true", title: "Show or hide this series",
+  const toggles = series.length < 2 ? "" : el("div", { className: "row tight" }, ...series.map((s) =>
+    button({
+      "aria-pressed": "true", className: "btn btn-sm series", title: "Show or hide this series",
       onclick(e) {
         if (shown.has(s) && shown.size > 1) shown.delete(s); else shown.add(s);
         e.currentTarget.setAttribute("aria-pressed", String(shown.has(s)));
@@ -31,11 +31,8 @@
   const rows = [], step = Math.max(1, Math.floor((D.n - 1) / 20));
   for (let i = 0; i < D.n; i += step) rows.push([num(xAt(i), xDigits), ...series.map((s) => num(s.column.y[i]))]);
   document.getElementById("app").append(
-    el("h1", {}, D.title),
-    el("section", { className: "card" },
-      el("div", { className: "row head" }, el("h2", {}, D.yLabel || "Value"), toggles, plot.buttons()),
-      plot.host, el("div", { className: "sub" }, HINT)),
-    el("details", { className: "card" },
-      el("summary", {}, step > 1 ? `Data table (every ${num(step, 0)}th of ${num(D.n, 0)} points)` : "Data table"),
+    header("chart-line", D.title, [badge(num(D.n, 0) + " points", "activity"), badge(num(series.length, 0) + " series", "layers")]),
+    panel("activity", D.yLabel || "Value", [toggles, plot.buttons()], [el("div", { className: "panel-body" }, plot.host)], hint()),
+    dataTable(step > 1 ? `Data table (every ${num(step, 0)}th of ${num(D.n, 0)} points)` : "Data table",
       table([D.xLabel || "x", ...series.map((s) => s.name)], rows)));
 }

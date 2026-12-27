@@ -38,13 +38,14 @@ class InteractiveChart:
         def read(name):
             return (assets / name).read_text(encoding="utf-8")
 
-        scripts = "\n".join(read(f"{name}.js") for name in ("model", "plot", self._kind))
+        styles = read("vendor/daisyui.css") + read("style.css")
+        scripts = "\n".join(read(f"{name}.js") for name in ("vendor/icons", "model", "plot", self._kind))
         # "<" is escaped so that no string in the data can close the script element
         data = json.dumps(self._data, allow_nan=False).replace("<", "\\u003c")
         return (
             '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f"<title>{html.escape(self.title)}</title>\n<style>\n{read('style.css')}</style>\n</head>\n<body>\n"
+            f"<title>{html.escape(self.title)}</title>\n<style>\n{styles}</style>\n</head>\n<body>\n"
             f'<main id="app"></main>\n<script id="data" type="application/json">{data}</script>\n'
             f"<script>\n{scripts}\n</script>\n</body>\n</html>\n"
         )
@@ -132,7 +133,7 @@ def explore(position, title=None, lot_size=1, currency="₹", range_sigmas=2.0) 
         "breakevens": info["breakevens"],
         "pop": pop,
     }
-    return InteractiveChart("explore", data["title"], data, height=1500)
+    return InteractiveChart("explore", data["title"], data, height=1900)
 
 
 def surface(vol_surface, title="Implied volatility surface") -> InteractiveChart:
@@ -146,7 +147,7 @@ def surface(vol_surface, title="Implied volatility surface") -> InteractiveChart
         "days": [float(t) * DAYS_PER_YEAR for t in vol_surface.expiries],
         "iv": [[_finite(v) for v in row] for row in vol_surface.iv_matrix],
     }
-    return InteractiveChart("surface", title, data, height=1150)
+    return InteractiveChart("surface", title, data, height=1300)
 
 
 def _encode(values) -> str:
@@ -196,7 +197,7 @@ def lines(x, series, title="Chart", x_label="", y_label="") -> InteractiveChart:
         "xOffsets": None if uniform else _encode(x - x[0]),
         "series": encoded,
     }
-    return InteractiveChart("lines", title, data, height=620)
+    return InteractiveChart("lines", title, data, height=720)
 
 
 __all__ = ["InteractiveChart", "explore", "surface", "lines"]

@@ -305,7 +305,9 @@ viz.surface(surface).show()                      # rotatable 3D surface and smil
 viz.lines(x, {"Bid": bid, "Ask": ask}).show()    # zoomable; built for millions of points
 ```
 
-`explore` shows P&L now and at expiry, Greeks across spot, a spot-by-date P&L map and a scenario table. Sliders for spot, date and volatility reprice the position in the browser.
+`explore` shows P&L now and at expiry, Greeks across spot, a spot-by-date P&L map and a scenario table. Sliders for spot, date and volatility reprice the position in the browser. Pages follow the system's light or dark mode, with a button to switch.
+
+The design uses [daisyUI](https://daisyui.com) (MIT) and [Lucide](https://lucide.dev) icons (ISC), bundled into each file. `tools/vendor_ui.py` refreshes them.
 
 ---
 

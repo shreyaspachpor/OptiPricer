@@ -31,6 +31,7 @@ def test_explore_data(condor, tmp_path):
     assert [leg["quantity"] for leg in data["legs"]] == [75, -75, -75, 75]
     html = chart.save(tmp_path / "chart.html").read_text(encoding="utf-8")
     assert not re.search(r"""(src|href)=["']?https?:""", html)  # self-contained
+    assert "daisyUI" in html and "Lucide" in html  # bundled, with their licences
     assert chart._repr_html_().startswith("<iframe")
 
 

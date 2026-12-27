@@ -14,6 +14,51 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// Icons come from the bundled Lucide set, never from the data
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2,
+    "stroke-linecap": "round", "stroke-linejoin": "round", class: "icon", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  svg.innerHTML = ICONS[name];
+  return svg;
+}
+const chip = (name, tone) => {
+  const node = el("span", { className: "chip" }, icon(name));
+  if (tone) node.style.setProperty("--tone", `var(--${tone})`);
+  return node;
+};
+const button = (props, ...children) => el("button", { type: "button", className: "btn btn-sm", ...props }, ...children);
+const badge = (text, name) => el("span", { className: "badge" }, ...(name ? [icon(name)] : []), text);
+
+// Card with a header strip. extras go on the right of the header; foot is optional.
+function panel(name, title, extras, body, foot) {
+  return el("section", { className: "card" },
+    el("div", { className: "panel-head" }, el("div", { className: "title" }, chip(name), typeof title === "string" ? el("h2", {}, title) : title), ...extras),
+    ...body, ...(foot ? [el("div", { className: "panel-foot" }, foot)] : []));
+}
+function dataTable(title, content) {
+  return el("details", { className: "card" }, el("summary", {}, chip("table-2"), title), content);
+}
+
+// Follow the system's light or dark setting until the reader picks one
+const root = document.documentElement, darkQuery = matchMedia("(prefers-color-scheme: dark)");
+let picked = false;
+const themeButton = button({ title: "Switch between light and dark", "aria-label": "Switch between light and dark",
+  onclick() { picked = true; setTheme(root.dataset.theme === "dark" ? "light" : "dark"); } });
+function setTheme(name) {
+  root.dataset.theme = name;
+  themeButton.replaceChildren(icon(name === "dark" ? "sun" : "moon"));
+  dispatchEvent(new Event("themechange"));
+}
+setTheme(darkQuery.matches ? "dark" : "light");
+darkQuery.addEventListener("change", () => { if (!picked) setTheme(darkQuery.matches ? "dark" : "light"); });
+
+function header(name, title, badges) {
+  return el("header", { className: "card hero" }, el("div", { className: "row" },
+    el("div", { className: "title" }, chip(name), el("h1", {}, title)),
+    el("div", { className: "row tight" }, ...badges, themeButton)));
+}
+
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim();
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
@@ -78,7 +123,7 @@ function frame(draw) {
 
 function onRestyle(host, redraw) {
   new ResizeObserver(redraw).observe(host);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+  addEventListener("themechange", redraw);
 }
 
 function tooltip(host) {
@@ -174,10 +219,10 @@ class Plot {
   }
 
   buttons() {
-    return el("div", { className: "row", style: { gap: "4px" } },
-      el("button", { type: "button", "aria-label": "Zoom in", title: "Zoom in", onclick: () => this.zoom(0.6) }, "+"),
-      el("button", { type: "button", "aria-label": "Zoom out", title: "Zoom out", onclick: () => this.zoom(1 / 0.6) }, "−"),
-      el("button", { type: "button", onclick: () => this.reset() }, "Reset"));
+    return el("div", { className: "join" },
+      button({ className: "btn btn-sm join-item", "aria-label": "Zoom in", title: "Zoom in", onclick: () => this.zoom(0.6) }, icon("plus")),
+      button({ className: "btn btn-sm join-item", "aria-label": "Zoom out", title: "Zoom out", onclick: () => this.zoom(1 / 0.6) }, icon("minus")),
+      button({ className: "btn btn-sm join-item", onclick: () => this.reset() }, icon("rotate-ccw"), "Reset"));
   }
 
   px(x) { return this.pad.l + (x - this.view[0]) / (this.view[1] - this.view[0]) * this.w; }
@@ -435,10 +480,13 @@ function legend(items) {
     el("span", {}, el("span", { className: "key", style: { borderColor: `var(--${color})`, borderTopStyle: dash ? "dashed" : "solid" } }), name)));
 }
 
-function table(head, rows) {
-  return el("div", { className: "scroll" }, el("table", {},
+// mark: optional index of a row to highlight
+function table(head, rows, mark) {
+  return el("div", { className: "scroll round" }, el("table", { className: "table table-sm" },
     el("thead", {}, el("tr", {}, ...head.map((h) => el("th", { scope: "col" }, h)))),
-    el("tbody", {}, ...rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, c)))))));
+    el("tbody", {}, ...rows.map((r, i) => el("tr", { className: i === mark ? "here" : "" }, ...r.map((c) => el("td", {}, c)))))));
 }
 
-const HINT = "Drag to pan. Click, then scroll to zoom. Double-click to reset.";
+const hint = () => el("div", { className: "row tight" }, el("kbd", { className: "kbd kbd-xs" }, "Drag"), "pan",
+  el("kbd", { className: "kbd kbd-xs" }, "Click"), "then", el("kbd", { className: "kbd kbd-xs" }, "Scroll"), "zoom",
+  el("kbd", { className: "kbd kbd-xs" }, "Double-click"), "reset");

@@ -160,3 +160,16 @@ def test_plot_payoff_unlimited_and_custom_range():
     fig = optipricer.viz.plot_payoff(LongCall(S, SIGMA, R, T, 100.0), underlying_range=range(80, 121))
     assert fig.axes[0].get_xlim() == (80.0, 120.0)
     plt.close(fig)
+
+
+def test_other_pybind11_modules_keep_their_exceptions():
+    """Importing optipricer must not change how matplotlib's C++ errors are reported."""
+    pytest.importorskip("matplotlib")
+    import subprocess
+    import sys
+
+    code = (
+        "import optipricer, matplotlib.pyplot; from matplotlib import ft2font; "
+        "assert not hasattr(ft2font, 'no_such_name')"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
