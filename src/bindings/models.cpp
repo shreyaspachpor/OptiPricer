@@ -8,7 +8,11 @@ void bind_models(py::module_ &m)
      py::module_ models = m.def_submodule("models", "Options pricing models");
 
      py::class_<optipricer::models::BlackScholesModel>(models, "BlackScholesModel")
-          .def(py::init<double, double, double, double, double, double>(),
+          .def(py::init([](double K, double sigma, double r, double T, double S, double q) {
+                    const optipricer::models::BlackScholesModel model(K, sigma, r, T, S, q);
+                    warn_if_percent(sigma, r, q);
+                    return model;
+               }),
                "Initialize Black-Scholes model\n\n"
                "Parameters:\n"
                "  strike_price: Option strike price (K) - must be positive\n"
@@ -50,7 +54,12 @@ void bind_models(py::module_ &m)
                       ", dividend_yield=" + format_double(model.get_dividend_yield()) + ")";
           });
 
-     models.def("calculate_implied_volatility", &optipricer::models::calculate_implied_volatility,
+     models.def("calculate_implied_volatility",
+                [](double market, double K, double r, double T, double S, double q, bool is_call, double tol, int max_iter) {
+                     const double vol = optipricer::models::calculate_implied_volatility(market, K, r, T, S, q, is_call, tol, max_iter);
+                     warn_if_percent(0.0, r, q);
+                     return vol;
+                },
                 "Calculate implied volatility for an option",
                 py::arg("market_price"), py::arg("strike_price"), py::arg("risk_free_rate"),
                 py::arg("time_to_maturity"), py::arg("underlying_price"), py::arg("dividend_yield") = 0.0,
@@ -94,7 +103,12 @@ void bind_models(py::module_ &m)
                       ", q=" + format_double(model.get_dividend_yield()) + "))";  
           });
 
-     models.def("american_price", &optipricer::american::price,
+     models.def("american_price",
+                [](double S, double K, double r, double T, double sigma, double q, bool is_call, int steps) {
+                     const double value = optipricer::american::price(S, K, r, T, sigma, q, is_call, steps);
+                     warn_if_percent(sigma, r, q);
+                     return value;
+                },
                 "American option value (BBSR binomial tree)",
                 py::arg("underlying_price"), py::arg("strike_price"), py::arg("risk_free_rate"),
                 py::arg("time_to_maturity"), py::arg("volatility"), py::arg("dividend_yield"),
@@ -103,6 +117,7 @@ void bind_models(py::module_ &m)
      // Same as BlackScholesModel(...).call_price() without creating a Python object
      models.def("european_price", [](double S, double K, double r, double T, double sigma, double q, bool is_call) {
                const optipricer::models::BlackScholesModel model(K, sigma, r, T, S, q);
+               warn_if_percent(sigma, r, q);
                return is_call ? model.call_price() : model.put_price();
           },
           py::arg("underlying_price"), py::arg("strike_price"), py::arg("risk_free_rate"),
@@ -110,6 +125,7 @@ void bind_models(py::module_ &m)
 
      models.def("european_greeks", [](double S, double K, double r, double T, double sigma, double q) {
                const optipricer::models::BlackScholesModel model(K, sigma, r, T, S, q);
+               warn_if_percent(sigma, r, q);
                const auto g = optipricer::models::GreeksCalculator(model).all();
                py::dict out;
                out["call_delta"] = g.call_delta;

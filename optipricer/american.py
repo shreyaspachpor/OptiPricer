@@ -1,5 +1,6 @@
 """American-style options (early exercise), such as US single-stock options."""
 
+from ._checks import number_error
 from ._core.models import american_price
 from .api import is_call, price as _european_price
 
@@ -25,7 +26,13 @@ def price(
     Raises:
         ValueError: invalid inputs, or a volatility too small for the tree.
     """
-    return american_price(S, K, r, T, vol, q, is_call(option), steps)
+    call = is_call(option)
+    try:
+        return american_price(S, K, r, T, vol, q, call, steps)
+    except TypeError as error:
+        raise number_error(
+            "american.price", "Call it once per option.", S=S, K=K, r=r, T=T, vol=vol, q=q, steps=steps
+        ) or error
 
 
 def early_exercise_premium(

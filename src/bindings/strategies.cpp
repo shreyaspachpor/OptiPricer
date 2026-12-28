@@ -1,6 +1,21 @@
 #include "bindings.hpp"
 #include "optipricer/strategies.hpp"
+#include <memory>
 #include <pybind11/stl.h>
+
+namespace
+{
+     /// Constructor (S, volatility, r, T, ...) that warns about percentages
+     template <typename Strategy, typename... Rest>
+     auto strategy_init()
+     {
+          return py::init([](double S, double sigma, double r, double T, Rest... rest) {
+               std::unique_ptr<Strategy> s(new Strategy(S, sigma, r, T, rest...));
+               warn_if_percent(sigma, r, s->get_dividend_yield());
+               return s;
+          });
+     }
+}
 
 void bind_strategies(py::module_ &m)
 {
@@ -31,7 +46,7 @@ void bind_strategies(py::module_ &m)
           });
 
      py::class_<optipricer::strategies::OptionsStrategy>(strategies, "OptionsStrategy")
-          .def(py::init<double, double, double, double, const std::string&, double>(),
+          .def(strategy_init<optipricer::strategies::OptionsStrategy, const std::string &, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("strategy_name"), py::arg("dividend_yield") = 0.0)
           .def("add_position", &optipricer::strategies::OptionsStrategy::add_position,
@@ -89,42 +104,42 @@ void bind_strategies(py::module_ &m)
 
      // Specific strategy classes
      py::class_<optipricer::strategies::LongCall, optipricer::strategies::OptionsStrategy>(strategies, "LongCall")
-          .def(py::init<double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::LongCall, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 
      py::class_<optipricer::strategies::ShortCall, optipricer::strategies::OptionsStrategy>(strategies, "ShortCall")
-          .def(py::init<double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::ShortCall, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 
      py::class_<optipricer::strategies::LongPut, optipricer::strategies::OptionsStrategy>(strategies, "LongPut")
-          .def(py::init<double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::LongPut, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 
      py::class_<optipricer::strategies::ShortPut, optipricer::strategies::OptionsStrategy>(strategies, "ShortPut")
-          .def(py::init<double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::ShortPut, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 
      py::class_<optipricer::strategies::LongStraddle, optipricer::strategies::OptionsStrategy>(strategies, "LongStraddle")
-          .def(py::init<double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::LongStraddle, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 
      py::class_<optipricer::strategies::ShortStraddle, optipricer::strategies::OptionsStrategy>(strategies, "ShortStraddle")
-          .def(py::init<double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::ShortStraddle, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 
      py::class_<optipricer::strategies::LongStrangle, optipricer::strategies::OptionsStrategy>(strategies, "LongStrangle")
-          .def(py::init<double, double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::LongStrangle, double, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("put_strike"), py::arg("call_strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 
      py::class_<optipricer::strategies::ShortStrangle, optipricer::strategies::OptionsStrategy>(strategies, "ShortStrangle")
-          .def(py::init<double, double, double, double, double, double, double, double>(),
+          .def(strategy_init<optipricer::strategies::ShortStrangle, double, double, double, double>(),
                py::arg("underlying_price"), py::arg("volatility"), py::arg("risk_free_rate"),
                py::arg("time_to_maturity"), py::arg("put_strike"), py::arg("call_strike"), py::arg("quantity") = 1.0, py::arg("dividend_yield") = 0.0);
 }

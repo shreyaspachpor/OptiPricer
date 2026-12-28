@@ -7,6 +7,7 @@ interpolation and 3D visualization of the vol surface/smile.
 
 import numpy as np
 
+from ._checks import warn_percent
 from ._core.batch import surface_iv as _surface_iv
 
 
@@ -40,6 +41,18 @@ class VolatilitySurface:
                 raise ValueError(
                     f"iv_matrix row {i} has {len(row)} columns but expected {len(strikes)} (one per strike)."
                 )
+
+        # float() also turns NumPy scalars into plain numbers; None is a missing quote
+        strikes, expiries = [float(k) for k in strikes], [float(t) for t in expiries]
+        iv_matrix = [[float("nan") if v is None else float(v) for v in row] for row in iv_matrix]
+        for name, axis in (("strikes", strikes), ("expiries", expiries)):
+            if not all(0 < x < float("inf") for x in axis) or len(set(axis)) != len(axis):
+                raise ValueError(f"{name} must be positive, finite and unique, got: {axis}")
+        ivs = [v for row in iv_matrix for v in row if v == v]
+        if any(not 0 <= v < float("inf") for v in ivs):
+            raise ValueError("Implied volatilities must be non-negative and finite (NaN if missing).")
+        if ivs and max(ivs) > 5:
+            warn_percent("iv", max(ivs))
 
         # Get sort indices to reorder the matrix
         strike_indices = sorted(range(len(strikes)), key=lambda k: strikes[k])

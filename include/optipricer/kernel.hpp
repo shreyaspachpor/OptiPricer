@@ -87,10 +87,11 @@ namespace optipricer
             g.call_rho = t.disc_strike * T * Nd2 / utils::PERCENTAGE_DIVISOR;
             g.put_rho = -t.disc_strike * T * Nmd2 / utils::PERCENTAGE_DIVISOR;
 
-            if (!t.degenerate)
+            const double pdf = t.degenerate ? 0.0 : utils::norm_pdf(t.d1);
+            double dd1 = 0.0;
+            if (pdf > 0.0) // else every term below is zero, though its factors may be infinite
             {
                 const double sd = sigma * t.sqrt_T;
-                const double pdf = utils::norm_pdf(t.d1);
                 const double raw_vega = t.fwd_spot * pdf * t.sqrt_T;
                 const double decay = -t.fwd_spot * pdf * sigma / (2.0 * t.sqrt_T);
 
@@ -101,11 +102,11 @@ namespace optipricer
                 g.vanna = -t.div_discount * pdf * t.d2 / sigma;
                 g.volga = raw_vega * t.d1 * t.d2 / sigma;
 
-                // Charm = -d(delta)/dT
-                const double dd1 = pdf * (2.0 * (r - q) * T - t.d2 * sd) / (2.0 * T * sd);
-                g.call_charm = -t.div_discount * (dd1 - q * Nd1) / utils::DAYS_PER_YEAR;
-                g.put_charm = -t.div_discount * (dd1 + q * Nmd1) / utils::DAYS_PER_YEAR;
+                dd1 = pdf * (2.0 * (r - q) * T - t.d2 * sd) / (2.0 * T * sd);
             }
+            // Charm = -d(delta)/dT
+            g.call_charm = -t.div_discount * (dd1 - q * Nd1) / utils::DAYS_PER_YEAR;
+            g.put_charm = -t.div_discount * (dd1 + q * Nmd1) / utils::DAYS_PER_YEAR;
             g.call_theta /= utils::DAYS_PER_YEAR;
             g.put_theta /= utils::DAYS_PER_YEAR;
             return g;

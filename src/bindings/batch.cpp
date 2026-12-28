@@ -133,8 +133,12 @@ namespace
           return out;
      }
 
+     /// Checks the first element only: arrays given in percent are so throughout
+     double first(const Array &a) { return a.size() ? *a.data() : 0.0; }
+
      Array price(Array S_, Array K_, Array r_, Array T_, Array vol_, Array q_, Array call_)
      {
+          warn_if_percent(first(vol_), first(r_), first(q_));
           const Grid grid{&S_, &K_, &r_, &T_, &vol_, &q_, &call_};
           const Column S(S_, grid), K(K_, grid), r(r_, grid), T(T_, grid), vol(vol_, grid), q(q_, grid), call(call_, grid);
           Array out(grid.shape);
@@ -151,6 +155,7 @@ namespace
 
      Array greeks(Array S_, Array K_, Array r_, Array T_, Array vol_, Array q_)
      {
+          warn_if_percent(first(vol_), first(r_), first(q_));
           const Grid grid{&S_, &K_, &r_, &T_, &vol_, &q_};
           const Column S(S_, grid), K(K_, grid), r(r_, grid), T(T_, grid), vol(vol_, grid), q(q_, grid);
           Array out(stacked(simd::GREEKS, grid.shape));
@@ -170,6 +175,7 @@ namespace
 
      Array implied_vol(Array price_, Array S_, Array K_, Array r_, Array T_, Array q_, Array call_)
      {
+          warn_if_percent(0.0, first(r_), first(q_));
           const Grid grid{&price_, &S_, &K_, &r_, &T_, &q_, &call_};
           const Column market(price_, grid), S(S_, grid), K(K_, grid), r(r_, grid), T(T_, grid), q(q_, grid), call(call_, grid);
           Array out(grid.shape);

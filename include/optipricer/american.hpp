@@ -17,8 +17,10 @@ namespace optipricer
                                bool is_call, int steps)
         {
             const double dt = T / steps;
-            const double u = std::exp(sigma * std::sqrt(dt));
-            const double p = (std::exp((r - q) * dt) - 1.0 / u) / (u - 1.0 / u);
+            const double up = sigma * std::sqrt(dt); // log of one up-move
+            const double p = (std::expm1((r - q) * dt) - std::expm1(-up)) / (2.0 * std::sinh(up));
+            const auto spot = [&](int moves)
+            { return std::min(S * std::exp(moves * up), 1e300); };
             const double disc = std::exp(-r * dt);
             const double pu = disc * p, pd = disc * (1.0 - p);
             const double w = is_call ? 1.0 : -1.0;
@@ -26,16 +28,15 @@ namespace optipricer
             // Node j of level i has spot S * u^(2j - i). Exercise values are stored by the
             // parity of 2j - i, so each level reads one contiguous run (vectorizable).
             const int m = steps - 1;
-            const double up = sigma * std::sqrt(dt);
             std::vector<double> exercise[2] = {std::vector<double>(m + 1), std::vector<double>(m + 1)};
             for (int t = 0; t <= 2 * m; ++t)
-                exercise[t % 2][t / 2] = w * (S * std::exp((t - m) * up) - K);
+                exercise[t % 2][t / 2] = w * (spot(t - m) - K);
 
             std::vector<double> values(m + 1);
             double *v = values.data();
             for (int j = 0; j <= m; ++j)
             {
-                const double s = S * std::exp((2 * j - m) * up);
+                const double s = spot(2 * j - m);
                 v[j] = std::max(w * (s - K), kernel::price(s, K, r, dt, sigma, q, is_call));
             }
             for (int i = m - 1; i >= 0; --i)
@@ -67,12 +68,27 @@ namespace optipricer
                 throw std::invalid_argument("Volatility is too small relative to the carry for the binomial tree, got: " +
                                             std::to_string(sigma));
             const int n = std::max({steps, static_cast<int>(needed) + 2, 4});
-            const int half = n / 2;
-            const double extrapolated = 2.0 * bbs_tree(S, K, r, T, sigma, q, is_call, 2 * half) -
-                                        bbs_tree(S, K, r, T, sigma, q, is_call, half);
-            // Extrapolation noise must not break the hard lower bounds
             const double intrinsic = std::max(is_call ? S - K : K - S, 0.0);
-            return std::max({extrapolated, intrinsic, kernel::price(S, K, r, T, sigma, q, is_call)});
+            const double floor = std::max(intrinsic, kernel::price(S, K, r, T, sigma, q, is_call));
+            const double sd = sigma * std::sqrt(T);
+            if (sd < 1e-9)
+                return floor; // no time value left
+
+            const int half = n / 2;
+            const auto extrapolated = [&](double s, double k, double rate, double yield, bool call)
+            {
+                return 2.0 * bbs_tree(s, k, rate, T, sigma, yield, call, 2 * half) -
+                       bbs_tree(s, k, rate, T, sigma, yield, call, half);
+            };
+            // With an extreme volatility the call's top nodes overflow. Put-call symmetry prices it
+            // as a put, which is bounded by its strike.
+            const bool overflow = std::fabs(std::log(S / K)) + sd * std::sqrt(static_cast<double>(n)) > 500.0;
+            const double value = is_call && overflow ? S * extrapolated(K / S, 1.0, q, r, false)
+                                 : overflow          ? K * extrapolated(S / K, 1.0, r, q, false)
+                                                     : extrapolated(S, K, r, q, is_call);
+            // Extrapolation noise must not break the hard bounds
+            const double ceiling = is_call ? S : K * std::max(1.0, std::exp(-r * T));
+            return std::min(std::max(value, floor), ceiling);
         }
     }
 }

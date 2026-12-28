@@ -478,13 +478,13 @@ def test_second_order_greeks():
     num_call_charm = -(delta_T_plus - delta_T_minus) / (2 * dT) / 365.0
     assert greeks.call_charm() == pytest.approx(num_call_charm, rel=1e-4)
 
-    # Edge case: very small vol/T should return 0
+    # Edge case, very small vol/T: only the dividend term q * N(d1) of charm is left (here S < K e^-rT)
     model_edge = optipricer.models.BlackScholesModel(K, 1e-12, r, 1e-12, S, q)
     greeks_edge = optipricer.models.GreeksCalculator(model_edge)
     assert greeks_edge.vanna() == pytest.approx(0.0)
     assert greeks_edge.volga() == pytest.approx(0.0)
     assert greeks_edge.call_charm() == pytest.approx(0.0)
-    assert greeks_edge.put_charm() == pytest.approx(0.0)
+    assert greeks_edge.put_charm() == pytest.approx(-q / 365.0)
 
 
 def test_strategy_full_greeks():

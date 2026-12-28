@@ -23,14 +23,14 @@ class MarketChain:
     """
 
     def __init__(self, T, r, strikes, call_prices, put_prices, call_oi=None, put_oi=None):
-        if not (math.isfinite(T) and T > 0):
-            raise ValueError(f"T must be positive, got: {T}")
+        if not 0 < T <= 100:
+            raise ValueError(f"T must be positive and at most 100 years, got: {T}")
         if not math.isfinite(r):
             raise ValueError(f"r must be finite, got: {r}")
         strikes = np.asarray(strikes, dtype=float)
         if strikes.ndim != 1 or strikes.size == 0:
             raise ValueError("strikes must be a non-empty one-dimensional sequence.")
-        if not np.all(strikes > 0) or np.unique(strikes).size != strikes.size:
+        if not (np.isfinite(strikes) & (strikes > 0)).all() or np.unique(strikes).size != strikes.size:
             raise ValueError("strikes must be positive and unique.")
 
         order = np.argsort(strikes)
@@ -38,7 +38,8 @@ class MarketChain:
         def column(values, name):
             if values is None:
                 return None
-            values = np.asarray(values, dtype=float)
+            values = np.array(values, dtype=float)
+            values[np.isinf(values)] = np.nan  # not a quote
             if values.shape != strikes.shape:
                 raise ValueError(f"{name} must have one value per strike.")
             return values[order]
