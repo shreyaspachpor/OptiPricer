@@ -5,6 +5,8 @@ Generates a complete options chain (prices, Greeks, IVs) for a set of strikes,
 similar to what a broker terminal displays.
 """
 
+import math
+
 from . import batch
 from .models import BlackScholesModel
 
@@ -162,6 +164,10 @@ def generate_nifty_strikes(spot: float, step: float = 50.0, count: int = 21) -> 
     Returns:
         list[float]: Sorted list of strike prices
     """
+    if not (math.isfinite(spot) and spot > 0 and math.isfinite(step) and step > 0):
+        raise ValueError(f"spot and step must be positive, got: {spot}, {step}")
+    if count < 1:
+        raise ValueError(f"count must be at least 1, got: {count}")
     atm = round(spot / step) * step
     half = count // 2
     return [atm + (i - half) * step for i in range(count)]

@@ -1,10 +1,13 @@
 """One-line scalar functions: price, greeks and implied_vol. See batch for arrays."""
 
+from ._checks import number_error
 from ._core.models import calculate_implied_volatility, european_greeks, european_price
 
 
 def is_call(option: str) -> bool:
     """True for 'call', False for 'put'; ValueError for anything else."""
+    if not isinstance(option, str):
+        raise TypeError(f"option must be 'call' or 'put', got: {option!r}")
     opt = option.lower().strip()
     if opt not in ("call", "put"):
         raise ValueError(f"Invalid option type: '{option}'. Must be 'call' or 'put'.")
@@ -35,7 +38,11 @@ def price(
     Returns:
         float: Calculated option price
     """
-    return european_price(S, K, r, T, vol, q, is_call(option))
+    call = is_call(option)
+    try:
+        return european_price(S, K, r, T, vol, q, call)
+    except TypeError as error:
+        raise number_error("price", "Use optipricer.batch.price for arrays.", S=S, K=K, r=r, T=T, vol=vol, q=q) or error from None
 
 
 def greeks(S: float, K: float, r: float, T: float, vol: float, q: float = 0.0) -> dict:
@@ -57,7 +64,10 @@ def greeks(S: float, K: float, r: float, T: float, vol: float, q: float = 0.0) -
               First-order: 'call_delta', 'put_delta', 'gamma', 'vega', 'call_theta', 'put_theta', 'call_rho', 'put_rho'
               Second-order: 'vanna', 'volga', 'call_charm', 'put_charm'
     """
-    return european_greeks(S, K, r, T, vol, q)
+    try:
+        return european_greeks(S, K, r, T, vol, q)
+    except TypeError as error:
+        raise number_error("greeks", "Use optipricer.batch.greeks for arrays.", S=S, K=K, r=r, T=T, vol=vol, q=q) or error from None
 
 
 def implied_vol(
@@ -93,17 +103,24 @@ def implied_vol(
             the no-arbitrage bounds / at the bound (no unique implied vol).
         RuntimeError: the solver did not converge within max_iter iterations.
     """
-    return calculate_implied_volatility(
-        market_price,
-        strike_price=K,
-        risk_free_rate=r,
-        time_to_maturity=T,
-        underlying_price=S,
-        dividend_yield=q,
-        is_call=is_call(option),
-        tol=tol,
-        max_iter=max_iter,
-    )
+    call = is_call(option)
+    try:
+        return calculate_implied_volatility(
+            market_price,
+            strike_price=K,
+            risk_free_rate=r,
+            time_to_maturity=T,
+            underlying_price=S,
+            dividend_yield=q,
+            is_call=call,
+            tol=tol,
+            max_iter=max_iter,
+        )
+    except TypeError as error:
+        raise number_error(
+            "implied_vol", "Use optipricer.batch.implied_vol for arrays.",
+            market_price=market_price, S=S, K=K, r=r, T=T, q=q,
+        ) or error from None
 
 
 __all__ = ["price", "greeks", "implied_vol"]

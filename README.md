@@ -72,6 +72,8 @@ iv = optipricer.implied_vol(market_price=3.20, S=100.0, K=105.0, r=0.05, T=0.25,
 print(f"Solved Implied Volatility: {iv * 100:.2f}%")
 ```
 
+Rates and volatilities are decimals (25% is `0.25`) and times are in years (30 days is `30/365`). A volatility above 5 or a rate above 1 triggers a warning, as it is probably a percentage. Strategies take `S, sigma, r, T, ...` while `price` takes `S, K, r, T, vol`, so keyword arguments are the safest choice.
+
 ---
 
 ### 2. Advanced Object-Oriented C++ API

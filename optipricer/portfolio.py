@@ -36,6 +36,12 @@ class Leg:
     T: Optional[float] = None
     vol: Optional[float] = None
 
+    def __post_init__(self):
+        if self.kind not in _KIND_CODES:
+            raise ValueError(f"kind must be one of {', '.join(_KIND_CODES)}, got: {self.kind!r}")
+        if self.is_option and None in (self.strike, self.T, self.vol):
+            raise ValueError(f"A {self.kind} leg needs strike, T and vol.")
+
     @property
     def is_option(self) -> bool:
         return self.kind != "underlying"
@@ -223,6 +229,10 @@ class Portfolio:
             top = max(strikes[-1], self.S) * math.exp(min(6 * sd, 3.0))
             xs = np.union1d(np.linspace(0.0, top, 4001), strikes)
             xs = self._insert_roots(xs, horizon_days)
+            ys = self.pnl(xs, horizon_days)
+            # The peak and trough usually fall between grid points: look closer around them
+            near = [np.linspace(xs[max(i - 1, 0)], xs[min(i + 1, xs.size - 1)], 2001) for i in (ys.argmax(), ys.argmin())]
+            xs = np.union1d(xs, np.concatenate(near))
             ys = self.pnl(xs, horizon_days).tolist()
             xs = xs.tolist()
 
